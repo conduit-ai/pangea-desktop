@@ -29,6 +29,7 @@
 #include <faust/gui/PathBuilder.h>
 
 #include <atomic>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <set>
@@ -264,6 +265,71 @@ private:
     std::unique_ptr<std::atomic<float>[]> values;
     size_t count = 0;
     std::atomic<juce::uint32> blocks { 0 };
+};
+
+/** The levels a plugin measures itself (decision 146): each side's peak of its main input and of its
+    output, for the meters a person adds to the panel in Edit layout ("Output level", "Input level").
+    They need nothing of the sound code, so every plugin has them.
+
+    The audio thread calls captureIn with the block as it arrives and captureOut with the block as it
+    leaves (after the bypass's fade: what the host hears). Each keeps the loudest sample since the
+    editor last looked, a relaxed atomic max per side: no lock, no memory made, no wait. The editor
+    takes each peak on its timer (take*), which swaps it back to nothing, so a peak between two looks
+    is never missed and an old one never shown again. With no window open nothing is taken, and the
+    stores go on costing the same. */
+class HostLevels
+{
+public:
+    static_assert (std::atomic<float>::is_always_lock_free, "a level's slot must never lock");
+
+    HostLevels() = default;
+    explicit HostLevels (bool measuresInput) noexcept : input (measuresInput) {}
+    HostLevels (const HostLevels&) = delete;
+    HostLevels& operator= (const HostLevels&) = delete;
+
+    /** Whether the plugin has an input to measure: an effect. An instrument's is always nothing. */
+    void setMeasuresInput (bool yes) noexcept { input = yes; }
+    bool measuresInput() const noexcept { return input; }
+
+    void captureIn (const float* const* channels, int numChannels, int numSamples) noexcept
+    {
+        capture (in, channels, numChannels, numSamples);
+    }
+    void captureOut (const float* const* channels, int numChannels, int numSamples) noexcept
+    {
+        capture (out, channels, numChannels, numSamples);
+    }
+
+    /** The loudest sample of side 0 (left) or 1 (right) since the last take, 0 to 1 and more. */
+    float takeIn (int side) const noexcept { return in[side & 1].exchange (0.0f, std::memory_order_relaxed); }
+    float takeOut (int side) const noexcept { return out[side & 1].exchange (0.0f, std::memory_order_relaxed); }
+
+private:
+    bool input = false;
+    mutable std::atomic<float> in[2] { { 0.0f }, { 0.0f } };
+    mutable std::atomic<float> out[2] { { 0.0f }, { 0.0f } };
+
+    /** A mono block is both sides; a side with no channel stays as it was. */
+    static void capture (std::atomic<float> (&slot)[2], const float* const* channels, int numChannels, int numSamples) noexcept
+    {
+        if (channels == nullptr || numChannels <= 0 || numSamples <= 0)
+            return;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float* data = channels[juce::jmin (side, numChannels - 1)];
+            if (data == nullptr)
+                continue;
+            float peak = 0.0f;
+            for (int i = 0; i < numSamples; ++i)
+                peak = juce::jmax (peak, std::abs (data[i]));
+            if (! std::isfinite (peak))
+                continue;
+            float was = slot[side].load (std::memory_order_relaxed);
+            while (peak > was && ! slot[side].compare_exchange_weak (was, peak, std::memory_order_relaxed))
+            {
+            }
+        }
+    }
 };
 
 } // namespace pangea

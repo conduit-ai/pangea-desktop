@@ -7,6 +7,7 @@
 #include "PangeaLogicMeta.h"
 #include "PangeaNotes.h"
 #include "PangeaSidechain.h"
+#include "PangeaSpectrum.h"
 
 #include <cmath>
 #include <cstdio>
@@ -493,10 +494,127 @@ void testSidechain()
     check (equal (a, { 1, 2, 3, 4 }), "a mono bus feeds a mono sidechain as it is");
 }
 
+// The spectrum of the output, for the panel to draw behind a curve (decision 163).
+void testSpectrum()
+{
+    using pangea::HostSpectrum;
+    using pangea::SpectrumAnalysis;
+    const auto near = [] (float a, double b, double within) { return std::abs ((double) a - b) <= within; };
+
+    // The tap. Nothing is copied until a page asks.
+    {
+        HostSpectrum tap;
+        float left[4] = { 1, 2, 3, 4 }, right[4] = { 3, 2, 1, 0 };
+        const float* stereo[2] = { left, right };
+        const float* mono[1] = { left };
+        std::vector<float> latest (6, 9.0f);
+        tap.capture (stereo, 2, 4);
+        check (tap.take (latest) == 0 && latest == std::vector<float> (6, 9.0f), "a tap nobody asked for copies nothing");
+        tap.want (true);
+        tap.capture (stereo, 2, 4);
+        check (tap.take (latest) == 4 && latest == std::vector<float> ({ 9, 9, 2, 2, 2, 2 }),
+               "a stereo block arrives as the mean of its sides, after what was there");
+        tap.capture (mono, 1, 4);
+        check (tap.take (latest) == 4 && latest == std::vector<float> ({ 2, 2, 1, 2, 3, 4 }), "a mono block arrives as it is, and the oldest samples go");
+        check (tap.take (latest) == 0 && latest == std::vector<float> ({ 2, 2, 1, 2, 3, 4 }), "with nothing new, what was kept stays");
+        tap.capture (nullptr, 2, 4);
+        tap.capture (stereo, 0, 4);
+        tap.capture (stereo, 2, 0);
+        check (tap.take (latest) == 0, "a block with no channels or no samples is nothing");
+        // More than the reader has room for: the newest are kept.
+        std::vector<float> ramp (16);
+        for (size_t i = 0; i < ramp.size(); ++i)
+            ramp[i] = (float) i;
+        const float* long1[1] = { ramp.data() };
+        tap.capture (long1, 1, 16);
+        check (tap.take (latest) == 16 && latest == std::vector<float> ({ 10, 11, 12, 13, 14, 15 }), "of more than it keeps, the newest are kept");
+        // What arrived while nobody wanted it is left behind.
+        tap.want (false);
+        tap.capture (stereo, 2, 4);
+        tap.want (true);
+        check (tap.take (latest) == 0, "asking again starts from the sound now");
+        // The ring never takes more than it holds, and goes on once it is read.
+        std::vector<float> block (4096, 0.25f);
+        const float* blocks[1] = { block.data() };
+        for (int i = 0; i < 20; ++i)
+            tap.capture (blocks, 1, 4096);
+        std::vector<float> big (HostSpectrum::capacity * 2, 0.0f);
+        check (tap.take (big) == (int) HostSpectrum::capacity, "a ring nobody reads fills and then drops what comes");
+        tap.capture (blocks, 1, 4096);
+        check (tap.take (big) == 4096, "and takes blocks again once it has been read");
+    }
+
+    // The bands of an analyser's bins: the site's own numbers (src/lib/audio/spectrum.test.ts, "shared").
+    {
+        std::vector<float> bins (4096);
+        for (size_t i = 0; i < bins.size(); ++i)
+            bins[i] = -20.0f - 0.01f * (float) i;
+        float out[SpectrumAnalysis::numBands];
+        SpectrumAnalysis::bandsFromBins (bins.data(), 4096, 48000.0, out, SpectrumAnalysis::numBands);
+        check (near (out[0], -20.0, 0.05) && near (out[1], -20.0, 0.05) && near (out[30], -20.3, 0.05) && near (out[60], -22.7, 0.05)
+                   && near (out[94], -51.7, 0.05) && near (out[95], -54.1, 0.05),
+               "the bands at 48 kHz are the site's");
+        SpectrumAnalysis::bandsFromBins (bins.data(), 4096, 44100.0, out, SpectrumAnalysis::numBands);
+        check (near (out[0], -20.0, 0.05) && near (out[30], -20.3, 0.05) && near (out[60], -22.9, 0.05) && near (out[95], -57.1, 0.05),
+               "the bands at 44.1 kHz are the site's");
+        SpectrumAnalysis::bandsFromBins (bins.data(), 4096, 32000.0, out, SpectrumAnalysis::numBands);
+        check (near (out[90], -55.6, 0.05) && near (out[92], -60.3, 0.05) && near (out[93], -140.0, 0.05) && near (out[95], -140.0, 0.05),
+               "a band above half the sample rate is silence");
+        std::fill (bins.begin(), bins.end(), -std::numeric_limits<float>::infinity());
+        SpectrumAnalysis::bandsFromBins (bins.data(), 4096, 48000.0, out, SpectrumAnalysis::numBands);
+        bool silent = true;
+        for (float v : out)
+            silent = silent && near (v, -140.0, 0.05);
+        check (silent, "silent bins are silent bands");
+    }
+
+    // The transform: silence, and a full-scale sine where it belongs at the level an analyser gives it.
+    {
+        SpectrumAnalysis analysis;
+        float out[SpectrumAnalysis::numBands];
+        std::vector<float> latest ((size_t) SpectrumAnalysis::size, 0.0f);
+        analysis.bandsOf (latest, 48000.0, out);
+        bool silent = true;
+        for (float v : out)
+            silent = silent && near (v, -140.0, 0.05);
+        check (silent, "silence is silence in every band");
+
+        // Bin 171 of 8192 at 48 kHz: 1001.95 Hz, a whole number of cycles in the window.
+        const double pi = 3.14159265358979323846;
+        for (size_t i = 0; i < latest.size(); ++i)
+            latest[i] = (float) std::sin (2.0 * pi * 171.0 * (double) i / SpectrumAnalysis::size);
+        analysis.bandsOf (latest, 48000.0, out);
+        int loudest = 0;
+        for (int k = 1; k < SpectrumAnalysis::numBands; ++k)
+            if (out[k] > out[loudest])
+                loudest = k;
+        const double centre = 20.0 * std::pow (1000.0, loudest / 95.0);
+        check (centre > 960.0 && centre < 1040.0, "a 1 kHz sine is loudest in the band at 1 kHz");
+        // A Blackman window's sine: bins of 0.21, 0.125 twice and 0.02 twice of full scale, and nothing
+        // else. Band 54 holds the 13 bins from 166 to 178, so their mean power: -22.3 dB.
+        const double power = (0.21 * 0.21 + 2 * 0.125 * 0.125 + 2 * 0.02 * 0.02) / 13.0;
+        check (loudest == 54 && near (out[54], 10.0 * std::log10 (power), 0.15), "at the level a Web Audio analyser's bins give it");
+        check (out[loudest - 3] < -100.0f && out[loudest + 3] < -100.0f && out[5] < -100.0f && out[90] < -100.0f,
+               "and nowhere else");
+
+        // The same sine at half the level reads 6 dB lower.
+        const float full = out[54];
+        for (auto& v : latest)
+            v *= 0.5f;
+        analysis.bandsOf (latest, 48000.0, out);
+        check (near (out[54], (double) full - 6.02, 0.15), "half the level is 6 dB lower");
+
+        std::vector<float> wrong (100, 1.0f);
+        analysis.bandsOf (wrong, 48000.0, out);
+        check (near (out[54], -140.0, 0.05), "a window of the wrong length is silence, not a read past its end");
+    }
+}
+
 } // namespace
 
 int main()
 {
+    testSpectrum();
     testSidechain();
     testHints();
     testNotes();

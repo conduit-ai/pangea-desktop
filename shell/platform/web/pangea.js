@@ -18,7 +18,7 @@ const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
 const W=[255,255,255],K=[0,0,0];
 const pole=b=>cr(W,b)>=cr(K,b)?W:K;
 const ensure=(f,b,r)=>{if(cr(f,b)>=r)return f;const p=pole(b);for(let t=.08;t<1;t+=.08){const c=mix(f,p,t);if(cr(c,b)>=r)return c}return p};
-const MATSHIFT={matte:[.06,.08],brushed_metal:[.12,.14],painted_metal:[.07,.12],bakelite:[.08,.2],wood:[.1,.16],paper:[.08,.08],/* Pangea patch: felt, the Felt look's material (docs/felt-look.md) */felt:[.03,.04]};
+const MATSHIFT={matte:[.06,.08],brushed_metal:[.12,.14],painted_metal:[.07,.12],bakelite:[.08,.2],wood:[.1,.16],paper:[.08,.08],/* Pangea patch: the two modern looks (decision 157) */dark_glass:[.03,.05],bold_flat:[.05,.06],/* Pangea patch: felt, the Felt look's material (docs/felt-look.md) */felt:[.03,.04],/* Pangea patch: the Pangea theme's faceplate (decision 144) */pangea:[.06,.08]};
 P.palettes={dark:{bg:'#131417',panel:'#24262c',text:'#e8e6e1',accent:'#ff6b3d',highlight:'#ffd166'},light:{bg:'#d9d4c7',panel:'#f1ede3',text:'#1d1c1a',accent:'#2456e6',highlight:'#e0452b'},loud:{bg:'#ff2bd6',panel:'#00d8f0',text:'#fff200',accent:'#ff5a00',highlight:'#6a00ff'}};
 P.theme=function(el,pal,material,variant){
   if(typeof pal==='string')pal=P.palettes[pal]||(pal.indexOf('#')===0?(a=>({bg:a[0],panel:a[1],text:a[2],accent:a[3],highlight:a[4]}))(pal.split(',')):P.palettes.dark);
@@ -60,6 +60,9 @@ P.fonts={
  display_2:F('display','Unbounded','Hanken Grotesk',800,600,'uppercase','.06em',1.02,'uppercase','-.02em',['Unbounded[wght].woff2','HankenGrotesk[wght].woff2']),
  display_3:F('display','Syne','Syne',800,600,'uppercase','.06em',1,'none','-.03em',['Syne[wght].woff2']),
  display_4:F('display','Dela Gothic One','Instrument Sans',400,600,'uppercase','.07em',1,'none','-.01em',['DelaGothicOne-Regular.woff2','InstrumentSans[wdth,wght].woff2']),
+ /* Pangea patch: the Pangea theme's pair (decision 144): the name in DM Serif Display, as the site's and the reel's display
+    serif, and labels in IBM Plex Mono 500 in widely spaced capitals; both files are already here. */
+ pangea:F('serif','DM Serif Display','IBM Plex Mono',400,500,'uppercase','.2em',.92,'none','-.005em',['DMSerifDisplay-Regular.woff2','IBMPlexMono-Medium.woff2']),
  /* Pangea patch: Jost, the Felt look's font (docs/felt-look.md): a Light title in spaced capitals and Medium labels in spaced capitals, as Pattern Player draws them; Jost is small on its body, so it is drawn a little larger. */
  jost:F('grotesk','Jost','Jost',300,500,'uppercase','.14em',1.12,'uppercase','.3em',['Jost-300-latin.woff2','Jost-400-latin.woff2','Jost-500-latin.woff2'])
 };
@@ -86,6 +89,7 @@ function fmt(p,x){const u=p.unit||'';
   if(u==='dB')return (x>0&&p.min<0?'+':'')+x.toFixed(1)+' dB';
   if(u==='%')return Math.round(x)+' %';
   if(u==='st')return (x>0?'+':'')+(p.steps?Math.round(x):x.toFixed(1))+' st';
+  /* Pangea patch: a note step (decision 174) reads as its note, as if the key held were C: 7 is G, 12 is C +1. */if(u==='note')return noteName(x)+(noteOct(x)?' '+noteOct(x):'');
   if(p.steps)return Math.round(x)+(u?' '+u:'');
   return (p.bipolar&&x>0?'+':'')+x.toFixed(2)+(u?' '+u:'')}
 P.param=param;P.fmt=fmt;
@@ -99,7 +103,15 @@ const SZ=P.sizes={knob:{s:[64,72],m:[88,96],l:[112,120]},hero:{s:[128,136],m:[18
  vu_needle:{s:[128,104],m:[176,128],l:[240,168]},led_ladder:{s:[48,128],m:[56,176],l:[64,240]},flat_bar:{s:[40,128],m:[48,176],l:[56,240]},gain_reduction:{s:[56,128],m:[64,176],l:[72,240]},
  display:{s:[232,128],m:[360,176],l:[560,240]},xy_pad:{s:[144,144],m:[192,192],l:[264,264]},macro:{s:[112,120],m:[168,152],l:[184,192]},
  /* Pangea patch: the Felt look's parts (docs/felt-look.md): a step bar, the variation's Generate, the chord map and the notes. */
- bar:{s:[32,120],m:[40,160],l:[48,208]},generate:{s:[240,56],m:[288,64],l:[336,72]},chord_map:{s:[176,200],m:[216,240],l:[264,288]},note_roll:{s:[360,120],m:[360,152],l:[560,200]}};
+ bar:{s:[32,120],m:[40,160],l:[48,208]},
+ /* Pangea patch: a held button (decision 153), a momentary drawn in the button row's style with its name on it and no label under it. */
+ held_button:{s:[72,40],m:[88,48],l:[112,56]},
+ /* Pangea patch: a status light (decision 160), a lamp with its label under it. */
+ status_light:{s:[48,64],m:[56,72],l:[64,80]},
+ /* Pangea patch: a range slider (decision 160), a slider's room and a little more for its two handles. */
+ range_slider:{s:[136,64],m:[184,64],l:[248,64]},
+ /* Pangea patch: decision 155's components: a round push button, a spring-loaded switch and a pad for a momentary control; a three-way switch, a slide switch and a button column for a choice (a slide switch for a toggle too). A three-way switch and a slide switch are widened to their names, and a button column takes a row for each choice (control). */
+ push_button:{s:[56,72],m:[64,80],l:[80,96]},pad:{s:[56,80],m:[72,96],l:[96,120]},three_way:{s:[88,80],m:[104,88],l:[120,96]},slide_switch:{s:[72,72],m:[88,80],l:[104,88]},button_column:{s:[88,0],m:[104,0],l:[128,0]},generate:{s:[240,56],m:[288,64],l:[336,72]},chord_map:{s:[176,200],m:[216,240],l:[264,288]},note_roll:{s:[360,120],m:[360,152],l:[560,200]}};
 const fix=el=>{if(el._fp){el.style.width='calc('+el._fp[0]+'*var(--u))';el.style.height='calc('+el._fp[1]+'*var(--u))'}return el};
 
 /* ---------- live ticker: one rAF loop for every meter / display, only while on screen ---------- */
@@ -160,7 +172,8 @@ function rotary(p,o){const el=knob(p,Object.assign({},o,{look:o.knobLook||'chick
 
 /* ---------- faders: flat_line, channel_strip · vertical, horizontal · normal, bipolar ---------- */
 function fader(p,o,orient){const el=base('pg-fader',p,o,'pg-ftrack');el.dataset.look=o.look||'flat_line';el.dataset.orient=orient;el.dataset.var=p.bipolar?'bipolar':'normal';
-  el._hit.innerHTML='<i class="pg-fscale"></i><i class="pg-fslot"></i><i class="pg-ffill"></i><i class="pg-fthumb"></i>';
+  /* Pangea patch: a stepped fader (decision 153): a fader of a stepped value clicks between its values, and a tick marks each, as a stepped knob's dots do. Not a step bar. */const ticks=p.steps>2&&o.look!=='bar'?Math.min(p.steps,25):0;if(ticks)el.dataset.var='stepped';
+  el._hit.innerHTML=(ticks?'<i class="pg-fticks">'+Array.from({length:ticks},(_,i)=>'<b style="--t:'+(i/(ticks-1))+'"></b>').join('')+'</i>':'')+'<i class="pg-fscale"></i><i class="pg-fslot"></i><i class="pg-ffill"></i><i class="pg-fthumb"></i>';
   finish(el,o);drag(el,orient==='h'?'x':'y',()=>Math.max(40,(orient==='h'?el._hit.clientWidth:el._hit.clientHeight)*.82));return el}
 
 /* ---------- switches and buttons: toggle, rocker, lit_button (latching, momentary), segmented ---------- */
@@ -170,11 +183,60 @@ function sw(p,o,look){const el=base('pg-switch',p,o);el.dataset.look=look;const 
   else hit.addEventListener('click',()=>el.setN(el._n>=.5?0:1));
   hit.addEventListener('pointerdown',()=>el.classList.add('is-press'));['pointerup','pointerleave','pointercancel'].forEach(ev=>hit.addEventListener(ev,()=>el.classList.remove('is-press')));
   el.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();el.setN(el._n>=.5?0:1)}});return el}
-function seg(p,o){const el=base('pg-segc pg-noval',p,o,'pg-seg');el.dataset.look='segmented';const ch=p.kind==='toggle'?['Off','On']:p.choices;
+function seg(p,o){if(p.kind==='momentary')return held(p,o);const el=base('pg-segc pg-noval',p,o,'pg-seg');el.dataset.look='segmented';const ch=p.kind==='toggle'?['Off','On']:p.choices;
   el._hit.innerHTML=ch.map((c,i)=>'<button class="pg-seg-i" tabindex="-1" data-i="'+i+'">'+esc(c)+'</button>').join('');
   el._ext=n=>{const k=Math.round(n*(ch.length-1));el._hit.querySelectorAll('.pg-seg-i').forEach((b,i)=>b.classList.toggle('is-on',i===k))};
   finish(el,o);el._hit.addEventListener('click',e=>{const b=e.target.closest('.pg-seg-i');if(b)el.setN(+b.dataset.i/(ch.length-1))});
   el.addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k){e.preventDefault();el.setN(el._n+k/(ch.length-1))}});return el}
+
+/* Pangea patch: a held button (decision 153): a momentary in the button row's style, one button with the control's name on it, lit only while it is held (a pointer or Space or Enter). Several in a section stand side by side as a row of held buttons; each stays its own control. */
+function held(p,o){const el=base('pg-segc pg-noval',p,o,'pg-seg');el.dataset.look='segmented';el.dataset.mom='1';
+  el._hit.innerHTML='<button class="pg-seg-i" tabindex="-1">'+esc(o.label||p.label)+'</button>';const b=el._hit.firstChild;
+  el._ext=n=>b.classList.toggle('is-on',n>=.5);finish(el,o);return hold(el)}
+/* Pangea patch: on while held (decisions 153 and 155): a pointer down on the control, or Space or Enter, holds it on until let go or the focus leaves. */
+function hold(el){const hit=el._hit,up=()=>{el.setN(0);el.classList.remove('is-press')};
+  hit.addEventListener('pointerdown',()=>{el.setN(1);el.classList.add('is-press')});['pointerup','pointerleave','pointercancel'].forEach(ev=>hit.addEventListener(ev,up));
+  el.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();el.setN(1);el.classList.add('is-press')}});el.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')up()});el.addEventListener('blur',up);return el}
+/* Pangea patch: decision 155. A round push button: a cap that sinks and lights while held. */
+function push(p,o){const el=base('pg-push pg-noval',p,o);el.dataset.look='push_button';const b=h('pg-pb','<i></i>','button');b.tabIndex=-1;el._hit.append(b);finish(el,o);return hold(el)}
+/* A spring-loaded switch: the flip switch's lever, up while held and back down when let go. */
+function spring(p,o){const el=base('pg-switch pg-noval',p,o);el.dataset.look='toggle';el.dataset.spring='';const b=h('pg-sw','<i></i>','button');b.tabIndex=-1;el._hit.append(b);finish(el,o);return hold(el)}
+/* A pad: a square that lights while pressed. */
+function pad(p,o){const el=base('pg-pad pg-noval',p,o);el.dataset.look='pad';const b=h('pg-pd','','button');b.tabIndex=-1;el._hit.append(b);finish(el,o);return hold(el)}
+/* A three-way switch: a lever with three positions, the first choice up, and the names beside it; a click on a name or on the lever's upper or lower half moves it, as do the arrows. */
+function threeWay(p,o){const el=base('pg-3w pg-noval',p,o,'pg-3w-h');el.dataset.look='three_way';const N=p.choices.length;
+  el._hit.innerHTML='<button class="pg-sw" tabindex="-1"><i></i></button><span class="pg-3w-ns">'+p.choices.map((c,i)=>'<b data-i="'+i+'">'+esc(c)+'</b>').join('')+'</span>';const lever=el._hit.firstChild;
+  el._ext=n=>{const k=Math.round(n*(N-1));el.dataset.pos=k;el._hit.querySelectorAll('.pg-3w-ns b').forEach((b,i)=>b.classList.toggle('is-sel',i===k))};finish(el,o);
+  el._hit.addEventListener('click',e=>{const b=e.target.closest('b[data-i]');if(b){el.setN(+b.dataset.i/(N-1));return}if(lever.contains(e.target)){const r=lever.getBoundingClientRect(),d=e.clientY<r.top+r.height/2?-1:1;el.setN(el._n+d/(N-1))}});
+  el.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1}[e.key];if(k){e.preventDefault();el.setN(el._n+k/(N-1))}});return el}
+/* A slide switch: a small sideways track with a thumb at one of two or three positions, each named under it (Off and On for a toggle). */
+function slide(p,o){const el=base('pg-slide pg-noval',p,o,'pg-sl-h');el.dataset.look='slide_switch';const ch=p.kind==='toggle'?['Off','On']:p.choices,N=ch.length;el.dataset.n=N;
+  el._hit.innerHTML='<button class="pg-sl" tabindex="-1"><i></i></button><span class="pg-sl-ns">'+ch.map((c,i)=>'<b data-i="'+i+'">'+esc(c)+'</b>').join('')+'</span>';
+  el._ext=n=>{const k=Math.round(n*(N-1));el.style.setProperty('--sp',N>1?k/(N-1):0);el._hit.querySelectorAll('.pg-sl-ns b').forEach((b,i)=>b.classList.toggle('is-sel',i===k))};finish(el,o);
+  el._hit.addEventListener('click',e=>{const b=e.target.closest('b[data-i]');if(b){el.setN(+b.dataset.i/(N-1));return}const r=el._hit.firstChild.getBoundingClientRect();if(r.width)el.setN(Math.round(clamp((e.clientX-r.left)/r.width)*(N-1))/(N-1))});
+  el.addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k){e.preventDefault();el.setN(el._n+k/(N-1))}});return el}
+/* A button column: named buttons stacked upright, one lit at a time, like radio buttons. */
+function column(p,o){const el=base('pg-col pg-noval',p,o,'pg-col-h');el.dataset.look='button_column';const N=p.choices.length;
+  el._hit.innerHTML=p.choices.map((c,i)=>'<button class="pg-col-i" tabindex="-1" data-i="'+i+'"><i></i><span>'+esc(c)+'</span></button>').join('');
+  el._ext=n=>{const k=Math.round(n*(N-1));el._hit.querySelectorAll('.pg-col-i').forEach((b,i)=>b.classList.toggle('is-on',i===k))};finish(el,o);
+  el._hit.addEventListener('click',e=>{const b=e.target.closest('.pg-col-i');if(b)el.setN(+b.dataset.i/(N-1))});
+  el.addEventListener('keydown',e=>{const k={ArrowDown:1,ArrowUp:-1}[e.key];if(k){e.preventDefault();el.setN(el._n+k/(N-1))}});return el}
+/* Pangea patch: a range slider (decision 160): one track with a low and a high handle, for a range pair the page joined (p.range). A press moves the nearer handle and drags it; the arrows move the handle last moved, Space moves to the other; the low handle never passes the high one. The readout says both values. onInput(n,high) says which handle moved. */
+function rangeSl(p,o){const q=o.hi||p,el=base('pg-range pg-noval',p,Object.assign({},o,{label:o.label||p.label}),'pg-rtr');el.dataset.look=o.look||'flat_line';el._m=o.n2!=null?clamp(o.n2):1;el._side=0;
+  el._hit.innerHTML='<i class="pg-rslot"></i><i class="pg-rfill"></i><i class="pg-rthumb" data-s="0"></i><i class="pg-rthumb" data-s="1"></i>';finish(el,o);const chip=el._chip;
+  el.apply=()=>{const s=el.style;s.setProperty('--lo',el._n);s.setProperty('--hi',el._m);el._hit.querySelectorAll('.pg-rthumb').forEach((t,i)=>t.classList.toggle('is-act',i===el._side));if(!chip.classList.contains('is-edit'))chip.textContent=fmt(p,toVal(p,el._n))+' to '+fmt(q,toVal(q,el._m))};
+  el.setLo=(n,silent)=>{n=Math.min(clamp(n),el._m);if(n===el._n)return;el._n=n;el.apply();if(!silent&&el.onInput)el.onInput(n,false)};
+  el.setHi=(n,silent)=>{n=Math.max(clamp(n),el._n);if(n===el._m)return;el._m=n;el.apply();if(!silent&&el.onInput)el.onInput(n,true)};
+  el.setN=(n,silent)=>el.setLo(n,silent);const hit=el._hit;let held=false;
+  const at=e=>{const r=hit.getBoundingClientRect();return r.width?clamp((e.clientX-r.left)/r.width):0};const move=v=>{if(el._side)el.setHi(v);else el.setLo(v)};
+  hit.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('.pg-chip.is-edit'))return;const v=at(e);el._side=Math.abs(v-el._m)<Math.abs(v-el._n)||(v>el._m)?1:0;if(el._n===el._m)el._side=v>el._n?1:0;held=true;try{hit.setPointerCapture(e.pointerId)}catch(_){}el.classList.add('is-drag');move(v);el.apply()});
+  hit.addEventListener('pointermove',e=>{if(held)move(at(e))});const end=()=>{held=false;el.classList.remove('is-drag')};hit.addEventListener('pointerup',end);hit.addEventListener('pointercancel',end);
+  el.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();el._side=el._side?0:1;el.apply();return}const k={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(!k)return;e.preventDefault();const d=k*(e.shiftKey?.0025:.02);if(el._side)el.setHi(el._m+d);else el.setLo(el._n+d)});
+  el.apply();return el}
+/* Which kinds each of decision 155's components draws, and how many choices: anything else is drawn as its kind's plain component (ctx.ctl). */
+const ONLY={push_button:{kinds:['momentary']},spring_switch:{kinds:['momentary']},pad:{kinds:['momentary']},three_way:{kinds:['choice'],min:3,max:3},slide_switch:{kinds:['toggle','choice'],min:2,max:3},button_column:{kinds:['choice'],min:2,max:8}};
+const canDraw=(type,p)=>{if(type==='range_slider')return !!p.range;const r=ONLY[type];if(!r)return true;if(!r.kinds.includes(p.kind))return false;if(p.kind!=='choice')return true;const n=(p.choices||[]).length;return n>=r.min&&n<=r.max};
+P.canDraw=canDraw;
 
 /* ---------- selectors: dropdown, stepped_rotary, number_box, tempo_sync ---------- */
 function dd(p,o){const el=base('pg-ddc pg-noval',p,o,'pg-dd');el.dataset.look='dropdown';
@@ -209,9 +271,15 @@ function meter(o){const type=o.type||'flat_bar',size=o.size||'m';const el=h('pg-
   else if(type==='gain_reduction'){hit.className+=' pg-gr';hit.innerHTML='<span class="pg-gr-sc">'+[0,3,6,12,20].map(d=>'<em style="top:'+(d/20*100)+'%">'+d+'</em>').join('')+'</span><span class="pg-gr-bar pg-on-screen"><i></i></span>';const f=hit.querySelector('.pg-gr-bar i');set=l=>{f.style.transform='scaleY('+l.toFixed(3)+')'}}
   /* Pangea patch: a stereo plain bar, two real bars side by side, each with its own peak line, set with setLevel(left,right). */
   else if(type==='flat_bar'&&o.stereo===true){hit.className+=' pg-bars';hit.innerHTML='<span class="pg-bar"><i></i><b></b></span>'.repeat(2);const cs=[...hit.children],pk=[0,0];set=(l,r)=>cs.forEach((c,k)=>{const v=k&&r!=null?r:l;pk[k]=Math.max(v,pk[k]-.004);c.firstChild.style.transform='scaleY('+v.toFixed(3)+')';c.lastChild.style.transform='translateY('+((1-pk[k])*100).toFixed(1)+'%)'})}
+  /* Pangea patch: a trace (decision 134): the last TRACE_N values as one line across a strip, the newest at the right. The host pushes a value at a time (push) and clears the line (rest); setLevel pushes too. Nothing moves by itself. */
+  else if(type==='trace'){hit.className+=' pg-trace pg-on-screen';hit.innerHTML='<svg viewBox="0 0 '+TRACE_N+' 100" preserveAspectRatio="none"><polyline class="pg-trace-line" points=""/></svg>';const line=hit.querySelector('polyline'),buf=new Array(TRACE_N).fill(null);
+    const draw=()=>{let pts='';for(let i=0;i<TRACE_N;i++){const v=buf[i];if(v==null)continue;pts+=i+','+((1-v)*96+2).toFixed(1)+' '}line.setAttribute('points',pts)};
+    el.push=l=>{buf.shift();buf.push(clamp(l));draw()};el.rest=()=>{buf.fill(null);draw()};el.samples=()=>buf.filter(v=>v!=null).length;set=l=>el.push(l)}
+  /* Pangea patch: a status light (decision 160): a lamp, lit while the reading is past halfway (a gate open, a clip, a beat); nothing to click. */
+  else if(type==='status_light'){hit.className+=' pg-lamp';hit.innerHTML='<i></i>';set=l=>el.classList.toggle('is-on',l>=.5)}
   else{hit.className+=' pg-bar';hit.innerHTML='<i></i><b></b>';const f=hit.firstChild,b=hit.lastChild;let pk=0;set=l=>{pk=Math.max(l,pk-.004);f.style.transform='scaleY('+l.toFixed(3)+')';b.style.transform='translateY('+((1-pk)*100).toFixed(1)+'%)'}}
   /* Pangea patch: setLevel(left,right); the right level is read by a stereo meter only. */
-  el.setLevel=(l,r)=>set(clamp(l),r==null?null:clamp(r));el.append(hit,h('pg-lbl','<span>'+esc(o.label||{vu_needle:'Output',led_ladder:'Level',flat_bar:'Level',gain_reduction:'GR'}[type])+'</span>'));el._fp=SZ[type][size];
+  el.setLevel=(l,r)=>set(clamp(l),r==null?null:clamp(r));el.append(hit,h('pg-lbl','<span>'+esc(o.label||{vu_needle:'Output',led_ladder:'Level',flat_bar:'Level',gain_reduction:'GR',trace:'Trace',status_light:'Status'}[type])+'</span>'));el._fp=SZ[type][size];
   el.setLevel(o.level!=null?o.level:.6);
   if(o.live){const sd=Math.random()*9;el.frame=t=>el.setLevel(type==='gain_reduction'?.26+.2*Math.sin(t*3+sd)+.1*Math.sin(t*7.7):sig(t,sd));addLive(el)}
   return el}
@@ -224,13 +292,16 @@ function display(o){const kind=o.kind||'spectrum',Wd=400,H=160,B=H-12,T=14;const
   else [.25,.5,.75].forEach(y=>{g+='M0 '+H*y+'H'+Wd+'M'+Wd*y+' 0V'+H});
   scr.innerHTML='<svg viewBox="0 0 400 160" preserveAspectRatio="none"><path class="pg-d-grid" d="'+g+'"/><path class="pg-d-back"/><path class="pg-d-fill"/><path class="pg-d-line"/></svg><span class="pg-d-tag">'+esc(o.label||kind.replace('_',' '))+'</span>';
   const ps=scr.querySelectorAll('path'),back=ps[1],fill=ps[2],line=ps[3],chip=h('pg-chip');scr.append(chip);el.append(scr);
+  /* Pangea patch: a filter response's scales (decision 166): the frequency of each grid line along the foot, and the gain in dB at 0 and at round steps within the bands' range, from o.dbRange */
+  if(o.axes&&kind==='filter_response'){[[50,'50'],[100,'100'],[200,'200'],[500,'500'],[1000,'1k'],[2000,'2k'],[5000,'5k'],[10000,'10k']].forEach(([f,t])=>{const a=h('pg-ax pg-ax-f',t,'span');a.style.left=(Math.log10(f/20)/3*100).toFixed(2)+'%';scr.append(a)});
+    const R=o.dbRange>0?o.dbRange:18,step=R>=18?12:R>=10?6:R>=5?3:1;for(let d=-Math.floor(R/step)*step;d<=R;d+=step){if(Math.abs(d)>R)continue;const y=50-d/R*42;if(y<6||y>94)continue;const a=h('pg-ax pg-ax-d',(d>0?'+':'')+d,'span');a.style.top=y.toFixed(2)+'%';scr.append(a)}}
   const sd=Math.random()*9,spec=(x,t)=>clamp(.8-.56*x+.15*Math.sin(x*9+t*1.3+sd)+.1*Math.sin(x*23-t*2.1)+.06*Math.sin(x*51+t*3.7),.02,1)*Math.sin(Math.min(1,.12+x*7)*Math.PI/2);
   const st=el._d={env:Object.assign({a:.18,d:.4,s:.55,r:.45},o.env),bands:o.bands||[{f:.2,g:.35,q:.5},{f:.43,g:-.4,q:.65},{f:.64,g:.3,q:.4},{f:.87,g:-.2,q:.5}],shape:o.shape||0,curve:o.curve!=null?o.curve:.5,t:o.t||0};
   const lp=ys=>ys.map((y,i)=>(i?'L':'M')+(i/(ys.length-1)*Wd).toFixed(1)+' '+y.toFixed(1)).join('');
   const resp=x=>st.bands.reduce((a,b)=>{const t=b.type||'bell';return a+(t==='hp'?-Math.min(1.2,Math.max(0,b.f-x)*9):t==='lp'?-Math.min(1.2,Math.max(0,x-b.f)*9):t==='ls'?b.g/(1+Math.exp((x-b.f)/.035)):t==='hs'?b.g/(1+Math.exp((b.f-x)/.035)):b.g/(1+Math.pow((x-b.f)/(.03+.11*(1-(b.q==null?.5:b.q))),2)))},0);
   const hands=[];let hot=-1;
   const hp=()=>{const e=st.env,x1=8+e.a*110,x2=x1+10+e.d*110,ys=B-e.s*(B-T-14),x4=298+e.r*94;return kind==='envelope'?[[x1,T],[x2,ys],[x4,B]]:st.bands.map(b=>[b.f*Wd,H/2-b.g*H*.42])};
-  const chipTxt=i=>{if(kind==='envelope'){const e=st.env;return i===0?'Attack '+Math.round(2*Math.pow(1000,e.a))+' ms':i===1?'Decay '+Math.round(5*Math.pow(800,e.d))+' ms · Sustain '+Math.round(e.s*100)+' %':'Release '+Math.round(5*Math.pow(1600,e.r))+' ms'}const b=st.bands[i];return fHz(b.f)+(/^(hp|lp)$/.test(b.type||'')?'':' · '+(b.g>0?'+':'')+(b.g*18).toFixed(1)+' dB')};
+  const chipTxt=i=>{if(kind==='envelope'){const e=st.env;return i===0?'Attack '+Math.round(2*Math.pow(1000,e.a))+' ms':i===1?'Decay '+Math.round(5*Math.pow(800,e.d))+' ms · Sustain '+Math.round(e.s*100)+' %':'Release '+Math.round(5*Math.pow(1600,e.r))+' ms'}const b=st.bands[i];/* Pangea patch: the page's own readout of a band, in its controls' units (decision 166) */if(o.readout)return o.readout(i,b);return fHz(b.f)+(/^(hp|lp)$/.test(b.type||'')?'':' · '+(b.g>0?'+':'')+(b.g*18).toFixed(1)+' dB')};
   el.draw=()=>{const t=st.t;
     if(kind==='spectrum'){const ys=[];for(let i=0;i<64;i++)ys.push(H-spec(i/63,t)*H*.9);const d=lp(ys);line.setAttribute('d',d);fill.setAttribute('d',d+'L400 160L0 160Z')}
     else if(kind==='waveform'){const a=[],b=[];for(let i=0;i<96;i++){const v=Math.abs(Math.sin(i*.31+t*2.2+sd))*(.25+.7*Math.abs(Math.sin(i*.067+t*.5)))*H*.44+1;a.push(H/2-v);b.push(H/2+v)}const d=lp(a);let bk='';for(let i=95;i>=0;i--)bk+='L'+(i/95*Wd).toFixed(1)+' '+b[i].toFixed(1);fill.setAttribute('d',d+bk+'Z');line.setAttribute('d',d+lp(b))}
@@ -240,9 +311,15 @@ function display(o){const kind=o.kind||'spectrum',Wd=400,H=160,B=H-12,T=14;const
     else if(kind==='lfo'){const ys=[];for(let i=0;i<=120;i++){const ph=(i/60+t*.4)%1,k=st.shape;ys.push(H/2-(k===0?Math.sin(ph*6.283):k===1?1-4*Math.abs(ph-.5):k===2?1-2*ph:ph<.5?1:-1)*H*.36)}line.setAttribute('d',lp(ys));fill.setAttribute('d','')}
     else{const ys=[];for(let i=0;i<=40;i++)ys.push(B-Math.pow(i/40,Math.pow(4,1-st.curve*2))*(B-T));const d=lp(ys);line.setAttribute('d',d);fill.setAttribute('d',d+'L400 '+B+'L0 '+B+'Z')}
     if(hands.length){hp().forEach((q,i)=>{hands[i].style.left=(q[0]/Wd*100).toFixed(2)+'%';hands[i].style.top=(q[1]/H*100).toFixed(2)+'%'});if(hot>=0){chip.style.left=hands[hot].style.left;chip.style.top=hands[hot].style.top;chip.textContent=chipTxt(hot)}}};
-  if(o.handles&&(kind==='envelope'||kind==='filter_response')){hp().forEach((q,i)=>{const hd=h('pg-hand',kind==='envelope'?'ADR'[i]:String(i+1),'i');scr.append(hd);hands.push(hd);let last=null;
-    const show=()=>{hot=i;el.classList.add('is-chip');el.draw()};
-    hd.addEventListener('pointerenter',show);hd.addEventListener('pointerleave',()=>{if(!last){el.classList.remove('is-chip');hot=-1}});
+  /* Pangea patch: the sound's real spectrum behind a filter response (decision 163). The host's driver (mapping.js, spectrumDriver) gives heights from 0 to 1 across the display's own frequency axis, 20 Hz to 20 kHz, or nothing to clear it. It is drawn in the back layer and never moves by itself. */
+  if(kind==='filter_response')el.setSpectrum=ls=>{back.setAttribute('d',ls&&ls.length>1?lp(Array.from(ls,v=>H-clamp(v)*H*.9))+'L400 160L0 160Z':'')};
+  if(o.handles&&(kind==='envelope'||kind==='filter_response')){hp().forEach((q,i)=>{/* Pangea patch: a band's handle named for its band (decision 166): HP, LS, 1, 2, HS, as the page gives them */const hd=h('pg-hand',kind==='envelope'?'ADR'[i]:(o.labels&&o.labels[i])||String(i+1),'i');scr.append(hd);hands.push(hd);let last=null;
+    /* Pangea patch: a handle and its unit's column light together (decision 166) */const unit=o.units&&o.units[i];if(unit)hd.dataset.unit=unit;
+    const link=on=>{if(!unit)return;const root=el.closest('.pg')||document;root.querySelectorAll('.pg-unit').forEach(u=>{if(u.dataset.unit===unit)u.classList.toggle('is-linked',on)})};
+    const show=()=>{hot=i;el.classList.add('is-chip');el.draw();link(true)};
+    hd.addEventListener('pointerenter',show);hd.addEventListener('pointerleave',()=>{if(!last){el.classList.remove('is-chip');hot=-1;link(false)}});
+    /* Pangea patch: the scroll wheel on a band's handle sets its Q (decision 166): up narrower, down wider, Shift for fine steps */
+    if(kind==='filter_response'&&o.qs&&o.qs[i])hd.addEventListener('wheel',e=>{e.preventDefault();const b=st.bands[i];b.q=clamp((b.q==null?.5:b.q)-Math.sign(e.deltaY)*(e.shiftKey?.01:.04));show();if(el.onQ)el.onQ(i,st)},{passive:false});
     hd.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{hd.setPointerCapture(e.pointerId)}catch(_){}hd.classList.add('is-drag');show();e.preventDefault()});
     hd.addEventListener('pointermove',e=>{if(!last)return;const r=scr.getBoundingClientRect(),k=e.shiftKey?.125:1,dx=(e.clientX-last[0])/r.width*k,dy=(e.clientY-last[1])/r.height*k;last=[e.clientX,e.clientY];
       if(kind==='envelope'){const en=st.env;if(i===0)en.a=clamp(en.a+dx*Wd/110);else if(i===1){en.d=clamp(en.d+dx*Wd/110);en.s=clamp(en.s-dy*H/(B-T-14))}else en.r=clamp(en.r+dx*Wd/94)}
@@ -292,9 +369,10 @@ function chordMap(o){const el=h('pg-ctl pg-cmap');el.setAttribute('role','group'
       const name=r.name+', chord '+r.number+', '+r.role+(lit?', playing now':was?', the chord before':'');
       g+='<g class="pg-cm-node'+(lit?' is-now':'')+(was?' is-before':'')+'" data-degree="'+r.number+'" data-lit="'+(lit?1:0)+'" tabindex="0" role="'+(el.onChoose?'button':'img')+'" aria-label="'+esc(name)+'"><circle class="pg-cm-disc" cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+NR+'"/>'+mark(r.role,p[0]-7,p[1]-NR*.48,6)+
         '<text class="pg-cm-num" x="'+(p[0]+6).toFixed(1)+'" y="'+(p[1]-NR*.48+3.5).toFixed(1)+'">'+r.number+'</text><text class="pg-cm-name" x="'+p[0].toFixed(1)+'" y="'+(p[1]+NR*.42).toFixed(1)+'" font-size="'+(String(r.name).length>6?11:13)+'">'+esc(r.name)+'</text></g>'});
-    const ch=state.chord;g+='<rect class="pg-cm-mid" x="'+(C-56)+'" y="'+(C-34)+'" width="112" height="68" rx="7"/><text class="pg-cm-chord" x="'+C+'" y="'+(C-7)+'">'+(ch?esc(ch.name):'...')+'</text><text class="pg-cm-notes" x="'+C+'" y="'+(C+10)+'">'+(ch?esc(ch.notes.join(' ')):(state.playing===false?'PRESS PLAY':'LISTENING'))+'</text>';
+    const ch=state.chord;/* Pangea patch (decision 162): the middle is a screen in its theme's own colours, like the notes */g+='<g class="pg-on-screen pg-cm-c"><rect class="pg-cm-mid" x="'+(C-56)+'" y="'+(C-34)+'" width="112" height="68" rx="7"/><text class="pg-cm-chord" x="'+C+'" y="'+(C-7)+'">'+(ch?esc(ch.name):'...')+'</text><text class="pg-cm-notes" x="'+C+'" y="'+(C+10)+'">'+(ch?esc(ch.notes.join(' ')):(state.playing===false?'PRESS PLAY':'LISTENING'))+'</text>';
     if(ch&&state.role){const w=state.role.length*7.4+12;g+=mark(state.role,C-w/2+3,C+23,6)+'<text class="pg-cm-job pg-cm-'+state.role+'" x="'+(C-w/2+12).toFixed(1)+'" y="'+(C+26)+'">'+state.role.toUpperCase()+'</text>'}
     else if(ch)g+='<text class="pg-cm-job pg-cm-out" x="'+C+'" y="'+(C+26)+'" text-anchor="middle">OUTSIDE THE KEY</text>';
+    g+='</g>';
     const had=document.activeElement&&svg.contains(document.activeElement)&&document.activeElement.closest('.pg-cm-node');
     svg.innerHTML=g;el.dataset.chord=ch?ch.name:'';el.classList.toggle('can-choose',!!el.onChoose);el.setAttribute('aria-label',(o.label||'Chord map')+(state.keyName?', '+state.keyName:''));
     /* the chord that had the keyboard keeps it when the map is drawn again */
@@ -304,48 +382,99 @@ function chordMap(o){const el=h('pg-ctl pg-cmap');el.setAttribute('role','group'
   svg.addEventListener('pointerdown',e=>{if(e.button)return;const node=e.target.closest&&e.target.closest('.pg-cm-node');if(node&&el.onChoose){e.preventDefault();el.onChoose(+node.dataset.degree,state)}});
   el.show(null);el._fp=SZ.chord_map[o.size||'m'];return el}
 /* The notes: what the tool played in the last seconds, as a roll, each channel in its own colour (the first the highlight, the second the accent), the Cs named at the left. The host draws it (draw), each frame it has something to show. */
-function noteRoll(o){const el=h('pg-ctl pg-roll');el.dataset.size=o.size||'m';el.innerHTML='<div class="pg-cmap-t"><span>'+esc(o.label||'Notes')+'</span><em>'+esc(o.note||'')+'</em></div><canvas class="pg-roll-c"></canvas>';
+function noteRoll(o){const el=h('pg-ctl pg-roll');el.dataset.size=o.size||'m';el.innerHTML='<div class="pg-cmap-t"><span>'+esc(o.label||'Notes')+'</span><em>'+esc(o.note||'')+'</em></div><canvas class="pg-roll-c pg-on-screen"></canvas>';
   const cv=el.querySelector('canvas'),range={low:48,high:72};
   el.draw=(notes,now,seconds,name,empty)=>{const g=cv.getContext&&cv.getContext('2d');if(!g)return;const k=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
     if(cv.width!==Math.round(W*k)||cv.height!==Math.round(H*k)){cv.width=Math.round(W*k);cv.height=Math.round(H*k)}g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,H);
-    const css=getComputedStyle(el),v=n=>css.getPropertyValue(n).trim(),inks=[v('--hl'),v('--acc'),v('--ink-2'),v('--ink')],font=v('--f-ui')||'sans-serif',gut=Math.max(26,W*.06),plot=W-gut;
+    /* Pangea patch (decision 162): the roll is a screen in its theme's own colours, read from the canvas, so a light theme's notes are as legible as Felt's */const css=getComputedStyle(cv),v=n=>css.getPropertyValue(n).trim(),inks=[v('--hl'),v('--acc'),v('--ink-2'),v('--ink')],font=v('--f-ui')||'sans-serif',gut=Math.max(26,W*.06),plot=W-gut;
     if(notes.length){const lo=Math.min.apply(null,notes.map(x=>x.note))-2,hi=Math.max.apply(null,notes.map(x=>x.note))+2,mid=(lo+hi)/2,span=Math.max(24,hi-lo);range.low+=(mid-span/2-range.low)*.08;range.high+=(mid+span/2-range.high)*.08}
     const row=H/(range.high-range.low),y=n=>H-(n-range.low)*row,x=t=>gut+(t-(now-seconds))/seconds*plot;
     g.font='500 '+Math.max(9,H*.075).toFixed(1)+'px '+font;g.lineWidth=1;
-    for(let n=Math.ceil(range.low);n<=range.high;n++){if(n%12)continue;const yy=Math.round(y(n))+.5;g.strokeStyle=v('--line');g.beginPath();g.moveTo(gut,yy);g.lineTo(W,yy);g.stroke();g.fillStyle=v('--ink-3');g.fillText(name(n),3,yy+3)}
+    for(let n=Math.ceil(range.low);n<=range.high;n++){if(n%12)continue;const yy=Math.round(y(n))+.5;g.strokeStyle=v('--line');g.beginPath();g.moveTo(gut,yy);g.lineTo(W,yy);g.stroke();g.fillStyle=v('--roll-ink')||v('--ink-3');g.fillText(name(n),3,yy+3)}
     notes.forEach(x0=>{const a=Math.max(gut,x(x0.start)),b=x(x0.end==null?now:x0.end),hh=Math.max(4,row*.8),w=Math.max(2,b-a);g.globalAlpha=.6+.4*(x0.velocity/127);g.fillStyle=inks[(x0.channel-1+inks.length)%inks.length]||inks[0];
       g.beginPath();if(g.roundRect)g.roundRect(a,y(x0.note)-hh/2,w,hh,2);else g.rect(a,y(x0.note)-hh/2,w,hh);g.fill();if(x0.end==null){g.globalAlpha=1;g.fillStyle=v('--ink');g.fillRect(a+w-2,y(x0.note)-hh/2,2,hh)}});
-    g.globalAlpha=1;if(!notes.length&&empty){g.fillStyle=v('--ink-3');g.textAlign='center';g.fillText(empty,gut+plot/2,H/2+4);g.textAlign='start'}
+    g.globalAlpha=1;if(!notes.length&&empty){g.fillStyle=v('--roll-ink')||v('--ink-3');g.textAlign='center';g.fillText(empty,gut+plot/2,H/2+4);g.textAlign='start'}
     el.dataset.notes=String(notes.length)};
   el._fp=SZ.note_roll[o.size||'m'];return el}
 
 /* ---------- step grid: 8 / 16 / 32 steps, on-off, value, accent + slide flags, moving play position ---------- */
-function steps(o){const n=o.n||16,size=o.size||'m',flags=o.flags||[],el=h('pg-ctl pg-steps');el.dataset.size=size;if(o.state)el.dataset.state=o.state;
+function steps(o){const n=o.n||16,size=o.size||'m',flags=o.flags||[],el=h('pg-ctl pg-steps');el.dataset.size=size;if(o.state)el.dataset.state=o.state;/* Pangea patch: a grid bound to real controls (pattern, mapping.js) has no on and off toggle and no flags: every step is on and its bar is the control's value. */if(o.toggle===false)el.dataset.bound='1';
   const hit=h('pg-hit pg-st-wrap'),per=n>16?16:n,rows=Math.ceil(n/per);
   const data=el._steps=o.data||Array.from({length:n},(_,i)=>({on:[1,0,0,1,0,1,0,0,1,0,1,0,0,1,1,0][i%16],v:.3+.65*Math.abs(Math.sin(i*1.7+.4)),accent:i%8===3,slide:i%8===5}));
   let s='';for(let r=0;r<rows;r++){s+='<div class="pg-st-row" style="--n:'+per+'"><i class="pg-st-ph"></i>';for(let i=r*per;i<Math.min(n,(r+1)*per);i++){const d=data[i];
     s+='<div class="pg-st'+(d.on?' is-on':'')+'" data-i="'+i+'"><em class="pg-st-n">'+(i+1)+'</em><span class="pg-st-v" style="--sv:'+d.v.toFixed(2)+'"><i></i></span><span class="pg-st-p"></span>'+(flags.length?'<span class="pg-st-f">'+flags.map(f=>'<i data-f="'+f+'"'+(d[f]?' class="is-on"':'')+'></i>').join('')+'</span>':'')+'</div>'}s+='</div>'}
   hit.innerHTML=s;el.append(hit,h('pg-lbl','<span>'+esc(o.label||'Steps')+'</span>'+(flags.length?'<em class="pg-st-lg">'+flags.map(f=>'<i class="'+(f==='slide'?'s':'a')+'"></i>'+f).join('')+'</em>':'')));
-  const emit=()=>{if(el.onInput)el.onInput(data)};let dragV=null;
-  hit.addEventListener('click',e=>{const c=e.target.closest('.pg-st');if(!c)return;const d=data[+c.dataset.i];if(e.target.classList.contains('pg-st-p')){d.on=d.on?0:1;c.classList.toggle('is-on',!!d.on);emit()}else if(e.target.dataset.f){const f=e.target.dataset.f;d[f]=!d[f];e.target.classList.toggle('is-on',d[f]);emit()}});
-  const setV=e=>{const r=dragV.getBoundingClientRect(),v=clamp(1-(e.clientY-r.top)/r.height);dragV.style.setProperty('--sv',v.toFixed(2));data[+dragV.parentNode.dataset.i].v=v;emit()};
-  hit.addEventListener('pointerdown',e=>{const v=e.target.closest('.pg-st-v');if(v){dragV=v;try{v.setPointerCapture(e.pointerId)}catch(_){}setV(e)}});
-  hit.addEventListener('pointermove',e=>{if(dragV)setV(e)});['pointerup','pointercancel'].forEach(ev=>hit.addEventListener(ev,()=>{dragV=null}));
+  const emit=i=>{if(el.onInput)el.onInput(data,i)}/* Pangea patch: which step changed */;let dragV=null;
+  hit.addEventListener('click',e=>{const c=e.target.closest('.pg-st');if(!c)return;const d=data[+c.dataset.i];if(e.target.classList.contains('pg-st-p')){d.on=d.on?0:1;c.classList.toggle('is-on',!!d.on);emit(+c.dataset.i)}else if(e.target.dataset.f){const f=e.target.dataset.f;d[f]=!d[f];e.target.classList.toggle('is-on',d[f]);emit(+c.dataset.i)}});
+  const setV=e=>{const r=dragV.getBoundingClientRect(),v=clamp(1-(e.clientY-r.top)/r.height);dragV.style.setProperty('--sv',v.toFixed(2));data[+dragV.parentNode.dataset.i].v=v;emit(+dragV.parentNode.dataset.i)};
+  /* Pangea patch: on a drum pattern (o.tap, decision 169) a tap sets a step full or empty and a drag up or down sets any level; elsewhere a press sets the level where it lands, as before. */let tap=null;
+  hit.addEventListener('pointerdown',e=>{const v=e.target.closest('.pg-st-v');if(v){dragV=v;try{v.setPointerCapture(e.pointerId)}catch(_){}if(o.tap)tap={y:e.clientY};else setV(e)}});
+  hit.addEventListener('pointermove',e=>{if(!dragV)return;if(tap){if(Math.abs(e.clientY-tap.y)<4)return;tap=null}setV(e)});
+  hit.addEventListener('pointerup',()=>{if(dragV&&tap){const i=+dragV.parentNode.dataset.i,v=data[i].v>.05?0:1;data[i].v=v;dragV.style.setProperty('--sv',v.toFixed(2));emit(i)}tap=null;dragV=null});hit.addEventListener('pointercancel',()=>{tap=null;dragV=null});
   const cells=hit.querySelectorAll('.pg-st'),phs=hit.querySelectorAll('.pg-st-ph');let cur=-1;
-  el.setPlay=pos=>{const k=Math.floor(pos)%n,row=Math.floor(k/per);if(k!==cur){if(cur>=0)cells[cur].classList.remove('is-play');cells[k].classList.add('is-play');cur=k}phs.forEach((ph,i)=>{ph.style.opacity=i===row?1:0;if(i===row)ph.style.transform='translateX('+(((pos%n)-row*per)/per*100).toFixed(2)+'%)'})};
-  const bh={s:32,m:52,l:84}[size],ph={s:14,m:16,l:20}[size],rh=12+3+bh+3+ph+(flags.length?9:0);el._fp=[(o.cols||56)*8,Math.ceil((rows*rh+(rows-1)*8+36)/8)*8];
-  el.setPlay(o.pos!=null?o.pos:2.4);if(o.live){el.frame=t=>el.setPlay(t*(o.bpm||112)/15%n);addLive(el)}
+  el.setPlay=pos=>{/* Pangea patch: setPlay(null) rests the grid: no step lit, no playhead */if(pos==null||!(pos>=0)){if(cur>=0)cells[cur].classList.remove('is-play');cur=-1;phs.forEach(ph=>{ph.style.opacity=0});return}const k=Math.floor(pos)%n,row=Math.floor(k/per);if(k!==cur){if(cur>=0)cells[cur].classList.remove('is-play');cells[k].classList.add('is-play');cur=k}phs.forEach((ph,i)=>{ph.style.opacity=i===row?1:0;if(i===row)ph.style.transform='translateX('+(((pos%n)-row*per)/per*100).toFixed(2)+'%)'})};
+  /* Pangea patch: setStep(i, v) sets one bar from its control, as a knob's setN does. */el.setStep=(i,v)=>{if(!data[i])return;data[i].v=clamp(v);const c=cells[i]&&cells[i].querySelector('.pg-st-v');if(c)c.style.setProperty('--sv',data[i].v.toFixed(2))};
+  const bh={s:32,m:52,l:84}[size],ph=o.toggle===false?0:{s:14,m:16,l:20}[size]/* Pangea patch: no toggle row on a bound grid */,rh=12+3+bh+3+ph+(flags.length?9:0);el._fp=[(o.cols||56)*8,Math.ceil((rows*rh+(rows-1)*8+36)/8)*8];
+  el.setPlay(o.pos!==undefined?o.pos:2.4);if(o.live){el.frame=t=>el.setPlay(t*(o.bpm||112)/15%n);addLive(el)}
   return el}
+
+/* Pangea patch: a note pattern (decision 174, an owner, 1 Dec 2026). One row of up to 16 step bars whose height is a note in semitones, snapping to whole semitones as it is dragged; under each bar its note's name, read as if the key held were C (the line plays from the key held, as on a 101), and a small octave mark when it leaves the middle octave; under that, where the code has them, a rest and a tie switch, lit while on; a tie draws a line to the next step. A step on a sharp has a faint band behind its bar, so the scale's shape reads at a glance. Each bar, name and switch moves only its own control, and a control that moves redraws its step; the host lights the step playing through setPlay. The cells keep the step grid's classes, so every material's step rules dress it as they dress the pattern. */
+const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function noteName(v){return NOTE_NAMES[((Math.round(v)%12)+12)%12]}
+function noteOct(v){const o=Math.floor(Math.round(v)/12);return o?(o>0?'+':'')+o:''}
+function noteSteps(ctx,G,size,cols){const ids=G.controls,n=ids.length,R=Array.isArray(G.rests)&&G.rests.length===n?G.rests:null,T=Array.isArray(G.ties)&&G.ties.length===n?G.ties:null,el=h('pg-ctl pg-steps pg-notes');el.dataset.size=size;el.dataset.bound='1';el.dataset.pattern='1';
+  const hit=h('pg-hit pg-st-wrap');let s='<div class="pg-st-row" style="--n:'+n+'"><i class="pg-st-ph"></i>';
+  for(let i=0;i<n;i++)s+='<div class="pg-st is-on" data-i="'+i+'" data-pid="'+esc(ids[i])+'"><em class="pg-st-n">'+(i+1)+'</em><span class="pg-st-v" role="slider" tabindex="0" aria-label="Step '+(i+1)+'"><i></i><b class="pg-ns-zero"></b></span><span class="pg-ns-nm"></span><span class="pg-ns-oc"></span><span class="pg-ns-tl"></span>'+(R?'<button type="button" class="pg-ns-sw" data-k="r" title="Rest" aria-pressed="false">R</button>':'')+(T?'<button type="button" class="pg-ns-sw" data-k="t" title="Tie to the next step" aria-pressed="false">T</button>':'')+'</div>';
+  hit.innerHTML=s+'</div>';el.append(hit,h('pg-lbl','<span>'+esc(G.label||'Sequence')+'</span>'));
+  const cells=[...hit.querySelectorAll('.pg-st')],P=ids.map(id=>ctx.gp(id)),val=i=>toVal(P[i],ctx.n(ids[i])),lit=(L,i)=>!!L&&ctx.n(L[i])>=.5;
+  const draw=i=>{const c=cells[i],p=P[i],v=val(i),bar=c.querySelector('.pg-st-v'),z=c.querySelector('.pg-ns-zero'),nm=noteName(v),oc=noteOct(v);
+    bar.style.setProperty('--sv',toN(p,v).toFixed(3));if(p.min<0&&p.max>0){z.style.bottom=(toN(p,0)*100).toFixed(2)+'%';z.hidden=false}else z.hidden=true;
+    c.querySelector('.pg-ns-nm').textContent=nm;c.querySelector('.pg-ns-oc').textContent=oc;c.classList.toggle('is-blk',nm.length>1);
+    bar.setAttribute('aria-valuetext',nm+(oc?' octave '+oc:''));bar.setAttribute('aria-valuenow',String(Math.round(v)));
+    const r=lit(R,i),t=lit(T,i);c.classList.toggle('is-rest',r);c.classList.toggle('is-tied',t);
+    c.querySelectorAll('.pg-ns-sw').forEach(b=>{const o=b.dataset.k==='r'?r:t;b.classList.toggle('is-on',o);b.setAttribute('aria-pressed',String(o))})};
+  const put=(i,v)=>{const p=P[i];v=Math.max(p.min,Math.min(p.max,Math.round(v)));ctx.user(ids[i],toN(p,v))};
+  let drag=null;const at=e=>{const r=drag.bar.getBoundingClientRect();put(drag.i,toVal(P[drag.i],clamp(1-(e.clientY-r.top)/r.height)))};
+  hit.addEventListener('pointerdown',e=>{const bar=e.target.closest('.pg-st-v');if(!bar)return;drag={bar,i:+bar.parentNode.dataset.i};try{bar.setPointerCapture(e.pointerId)}catch(_){}at(e)});
+  hit.addEventListener('pointermove',e=>{if(drag)at(e)});['pointerup','pointercancel'].forEach(k=>hit.addEventListener(k,()=>{drag=null}));
+  hit.addEventListener('keydown',e=>{const bar=e.target.closest('.pg-st-v');if(!bar)return;const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1,PageUp:12,PageDown:-12}[e.key];if(!d)return;e.preventDefault();const i=+bar.parentNode.dataset.i;put(i,val(i)+d)});
+  /* a step is not both rested and tied: turning one on turns the other off */
+  hit.addEventListener('click',e=>{const b=e.target.closest('.pg-ns-sw');if(!b)return;const i=+b.parentNode.dataset.i,mine=b.dataset.k==='r'?R:T,other=b.dataset.k==='r'?T:R,on=!lit(mine,i);ctx.user(mine[i],on?1:0);if(on&&other&&lit(other,i))ctx.user(other[i],0)});
+  ids.forEach((id,i)=>ctx.sub(id,()=>draw(i)));[R,T].forEach(L=>L&&L.forEach((id,i)=>ctx.sub(id,()=>draw(i))));cells.forEach((_,i)=>draw(i));
+  const ph=hit.querySelector('.pg-st-ph');let cur=-1;
+  el.setPlay=pos=>{if(pos==null||!(pos>=0)){if(cur>=0)cells[cur].classList.remove('is-play');cur=-1;ph.style.opacity=0;return}const k=Math.floor(pos)%n;if(k!==cur){if(cur>=0)cells[cur].classList.remove('is-play');cells[k].classList.add('is-play');cur=k}ph.style.opacity=1;ph.style.transform='translateX('+((pos%n)/n*100).toFixed(2)+'%)'};
+  el.setStep=i=>{if(cells[i])draw(i)};
+  const bh={s:32,m:52,l:84}[size]||52,rh=12+3+bh+3+12+3+8+3+4+(R?3+14:0)+(T?3+14:0);el._fp=[(cols||56)*8,Math.ceil((rh+36)/8)*8];
+  el.setPlay(null);return el}
+
+/* Pangea patch: a pattern of rows (decision 169): the voice selector, a button row with a button per voice, over one grid that shows and edits the selected voice's steps. Choosing a voice draws the grid again for its steps; every step's control is followed all the time, so the grid is right whenever it comes back to a voice. Each voice's button flashes while one of its own steps that is set plays. The choice is the page's own, never a plugin control, so a song does not save it. */
+function voiceSteps(ctx,G,size,cols){const R=G.rows,el=h('pg-ctl pg-voices');el.dataset.pattern='1';let sel=0,grid=null,pos=null;
+  const vals=R.map(r=>r.controls.map(id=>ctx.n(id))),most=Math.max(...R.map(r=>r.controls.length)),gs=G.size||size;
+  const p={id:'pangea-voice',label:'Voice',kind:'choice',choices:R.map(r=>r.label),min:0,max:R.length-1,steps:R.length,default:0,unit:''};
+  const pick=control('segmented',p,{size:'s',n:0});pick.classList.add('pg-voice-sel');
+  const fp=steps({n:most,size:gs,flags:[],cols,live:false,toggle:false,pos:null})._fp,ph=pick._fp?pick._fp[1]:48;
+  pick._fp=[fp[0],ph];fix(pick);
+  const draw=()=>{const ids=R[sel].controls,g=steps({n:ids.length,size:gs,label:R[sel].label,flags:[],cols,live:false,toggle:false,tap:true,pos:null,data:ids.map((id,i)=>({on:1,v:vals[sel][i]}))});
+    g.onInput=(data,i)=>{if(ids[i]!=null)ctx.user(ids[i],snap(ctx.gp(ids[i]),data[i].v))}/* Pangea patch: whole steps (decision 174) */;g.dataset.pattern='1';g.querySelectorAll('.pg-st').forEach((c,i)=>{if(ids[i])c.dataset.pid=ids[i]})/* each bar names its control, for the builder (decision 131) */;g._fp=fp;fix(g);if(grid)grid.replaceWith(g);else el.append(g);grid=g;grid.setPlay(pos)};
+  pick.onInput=n=>{const k=Math.max(0,Math.min(R.length-1,Math.round(n*(R.length-1))));if(k!==sel){sel=k;draw()}};
+  R.forEach((r,ri)=>r.controls.forEach((id,i)=>ctx.sub(id,n=>{vals[ri][i]=n;if(ri===sel&&grid)grid.setStep(i,n)})));
+  el.append(pick);draw();
+  el.setPlay=v=>{pos=v;grid.setPlay(v)};
+  el.setRows=list=>{const btns=pick.querySelectorAll('.pg-seg-i');list.forEach((v,ri)=>{const n=R[ri].controls.length,k=v==null?-1:Math.floor(v)%n,on=k>=0&&vals[ri][k]>.05;if(btns[ri])btns[ri].classList.toggle('is-hit',on);if(ri===sel)el.setPlay(v)})};
+  el._fp=[fp[0],fp[1]+ph];return el}
+
+/* Pangea patch: the trace meter's footprints and length (decision 134): TRACE_N values across the strip, about six seconds at the host's rate. */
+const TRACE_N=180;SZ.trace={s:[176,64],m:[240,72],l:[336,80],hero:[816,120]};/* hero: the full row (decision 137) */
 
 /* ---------- control dispatcher ---------- */
 function control(type,p,o){o=o||{};let el,key=type;
   switch(type){
-    case 'knob':el=knob(p,o);key=o.look==='hero'?'hero':'knob';break;
+    case 'knob':el=knob(p,o);key='knob';/* Pangea patch: a theme never changes the fit (decision 144): a knob takes a knob's room whatever its look, and one in the hero look is drawn at a knob's size (data-inline, pangea.css); only the hero itself takes the hero's room. */if(o.look==='hero')el.dataset.inline='';break;
     case 'hero':el=knob(p,Object.assign({},o,{look:'hero'}));break;
     case 'fader':case 'fader_v':el=fader(p,o,'v');key='fader_v';break;
     case 'fader_h':el=fader(p,o,'h');break;
     case 'toggle':case 'rocker':case 'lit_button':el=sw(p,o,type);break;
-    case 'segmented':el=seg(p,o);break;
+    case 'segmented':el=seg(p,o);if(p.kind==='momentary')key='held_button';break;
     case 'dropdown':el=dd(p,o);break;
     case 'stepped_rotary':el=rotary(p,o);break;
     case 'number_box':el=nb(p,o);break;
@@ -353,6 +482,13 @@ function control(type,p,o){o=o||{};let el,key=type;
     /* Pangea patch: a step bar and the variation's Generate (docs/felt-look.md). */
     case 'bar':el=fader(p,Object.assign({},o,{look:'bar'}),'v');break;
     case 'generate':el=generate(p,o);break;
+    case 'push_button':el=push(p,o);break;
+    case 'spring_switch':el=spring(p,o);key='toggle';break;
+    case 'pad':el=pad(p,o);break;
+    case 'three_way':el=threeWay(p,o);break;
+    case 'slide_switch':el=slide(p,o);break;
+    case 'range_slider':el=rangeSl(p,o);break;
+    case 'button_column':el=column(p,o);{const f=SZ.button_column[o.size||'m'],row={s:18,m:20,l:24}[o.size||'m'];el._fp=[f[0],Math.ceil((p.choices.length*row+8+30)/8)*8]}return el;
     default:el=knob(p,o);key='knob'}
   el._fp=SZ[key][o.size||'m'];return el}
 P.control=control;P.meter=meter;P.display=display;P.xy=xy;P.steps=steps;P.macro=macro;P.chordMap=chordMap;P.noteRoll=noteRoll;/* Pangea patch: chordMap, noteRoll */
@@ -371,6 +507,10 @@ function groupBlocks(title,items,maxCols,maxRows,frame){const inner=maxCols-2,to
   /* Pangea patch: the narrowest layout of each row count, up to four rows more than the library's own, no taller than a page (a section split over pages has none). */
   const more=[];if(out.length===1&&items.length>1){const seen={};for(let t=mx;t<target;t++){const rs=rowsOf(items,t),n=rs.length;if(n>rows.length&&n<=rows.length+4&&!seen[n]){seen[n]=1;const sh=shapeOf(rs);if(sh.h<=maxRows)more.push(sh)}}}
   return out.map((rs,i)=>mkGroup(out.length>1?title+' '+(i+1):title,rs,frame,out.length>1?null:more))}
+/* Pangea patch: unit columns joined as one block (decision 167): its width the columns' and the seams between them, its height the tallest; placed, it shares any width the flow gives it among the columns and lays each out at its own width. */
+function unitRow(us){const el=h('pg-unit-row'),w=us.reduce((a,b)=>a+b.shapes[0].w,0)+us.length-1,ht=Math.max.apply(null,us.map(b=>b.shapes[0].h));us.forEach(b=>el.append(b.el));
+  const g={el,unitRow:true,shapes:[{w,h:ht}],use(){g.w=w;g.h=ht},place(W,H){const extra=Math.max(0,(W||w)-w),n=us.length;el.style.gridTemplateColumns='repeat('+(W||w)+',calc(8*var(--u)))';el.style.gridTemplateRows='repeat('+(H||ht)+',calc(8*var(--u)))';let x=1;
+    us.forEach((b,i)=>{const cw=b.shapes[0].w+Math.floor(extra*(i+1)/n)-Math.floor(extra*i/n);b.el.style.gridColumn=x+' / span '+cw;b.el.style.gridRow='1 / span '+(H||ht);b.use(0);b.place(cw,H||ht);x+=cw+1})}};g.use();return g}
 function wb(el,title,frame){fix(el);const g=h('pg-group pg-wb pg-legible');g.dataset.frame=frame||'none';if(title)g.append(h('pg-g-t','<span>'+esc(title)+'</span>'));g.append(el);
   const w=Math.ceil(el._fp[0]/8)+2,ht=Math.ceil(el._fp[1]/8)+(title?4:2);return {el:g,title:title,w,h:ht,shapes:[{w,h:ht}],use(){},place(){}}}
 /* Pangea patch: flow packs the blocks twice: the library's own way and a fuller way, and draws the fuller one where it costs no page. The library's own: each block in its first shape, in order, a new shelf when the next one does not fit. The fuller one, in the same order: (1) when the next block does not fit, the shelf's blocks and it each take their narrowest shape no taller than the shelf; (2) a shelf less than half full takes the next block at a taller height, when that height is no more than the two shelves it would otherwise make; (3) a shelf less than half full joins the shelf before it on the same terms; (4) each block takes its narrowest shape no taller than its shelf. So a small section no longer stands alone with the page empty on both sides, nor stretched beside a much taller block. The count of pages is still the drawing's own. */
@@ -425,9 +565,11 @@ const TABS={display_first:'',flat_panel:'',hardware_unit:'plate',hero_knob:'pill
 const up=s=>({s:'m',m:'l',l:'l'}[s]);
 /* Pangea patch: spec.page_rows sets the rows of a page, the row budget flow and groupBlocks use: 46 when not given, as before. A family with a stage or a display above its controls keeps that share out of it, as before: pageRows(S,d) moves the family's own budget d by as much as page_rows moves from 46. */
 const pageRows=(S,d)=>{const r=S.page_rows;return Number.isInteger(r)&&r>=24&&r<=240?d+r-46:d};
+/* Pangea patch: the canvas (decision 143). spec.canvas is the panel's width in units, 900 being the library's own; each layout's columns grow or shrink with it by 8 units a column, so a wider panel has more room and a unit stays the same size. Anything else, or none, is 900. */
+const canvasOf=S=>{const c=S.canvas;return Number.isInteger(c)&&c>=480&&c<=1600&&(c-900)%8===0?c:900},wc=(S,c,k)=>c+Math.floor((canvasOf(S)-900)/8*(k||1));/* k: the share of the extra width a column has, as the poster's right column has 62 per cent of it */
 /* Pangea patch: spec.meters lists meters a host binds, each with an id; a section's controls may name one. isMeter says so; count() counts controls only. */
 const isMeter=(S,id)=>(S.meters||[]).some(m=>m&&m.id===id);
-const count=S=>S.sections.reduce((a,s)=>a+s.controls.filter(id=>!isMeter(S,id)).length,0);
+const count=S=>S.sections.reduce((a,s)=>a+(s.drawer?0:s.controls.filter(id=>!isMeter(S,id)).length),0)/* Pangea patch: a drawer's controls are not on the page, so they are not counted */;
 function blocks(ctx,size,cols,maxRows,sk){const S=ctx.S,out=[],n=count(S),fr=S.group_style||FRAME[S.layout],ws=n>20?'s':'m';sk=sk||{};
   if(S.artwork&&S.artwork.mode==='illustration'&&!sk.illus)out.push(wb(ctx.illus(),null,'none'));
   if(S.display&&!sk.display)out.push(wb(ctx.display(ws),null,'none'));
@@ -435,48 +577,73 @@ function blocks(ctx,size,cols,maxRows,sk){const S=ctx.S,out=[],n=count(S),fr=S.g
   if(!sk.macros)S.macros.forEach(m=>{if(m.control!==sk.hero)out.push(wb(ctx.macro(m,ws),null,'none'))});
   if(S.meter&&!sk.meter&&S.meter.type==='vu_needle')out.push(wb(ctx.meter(n>12?'m':'l'),null,fr==='inset'?'inset':'none'));
   /* Pangea patch: a meter named in a section is packed there beside the controls, with its own footprint; a listed meter no section names follows the last section. */
-  S.sections.forEach(sec=>{const ids=sec.controls.filter(id=>id!==sk.hero);if(ids.length)groupBlocks(sec.group,ids.map(id=>{const el=isMeter(S,id)?ctx.meter(size(id),id):ctx.ctl(id,size(id));return {el,w:Math.ceil(el._fp[0]/8),h:Math.ceil(el._fp[1]/8)}}),cols,maxRows,fr).forEach(b=>out.push(b))});
-  (S.meters||[]).forEach(m=>{if(m&&!S.sections.some(s=>s.controls.indexOf(m.id)>=0))out.push(wb(ctx.meter(ws,m.id),null,'none'))});
+  S.sections.forEach(sec=>{if(sec.drawer)return;/* Pangea patch: a section flagged drawer is the More drawer, drawn closed at the foot of the panel (drawer), not in the flow */const ids=sec.controls.filter(id=>id!==sk.hero);if(!ids.length)return;const items=ids.map(id=>{const el=isMeter(S,id)?ctx.meter(size(id),id):ctx.ctl(id,size(id));return {el,w:Math.ceil(el._fp[0]/8),h:Math.ceil(el._fp[1]/8)}});
+    /* Pangea patch: a unit (decision 165), one band of an EQ, one channel, one voice, is drawn as a column: its controls one above the other, in order, in one shape only, so every unit reads alike; its name carries the unit's colour, which its handle on the curve shares. */
+    if(sec.unit){const g=mkGroup(sec.group,rowsOf(items,1),fr,null),sh=g.shapes[0];sh.w=Math.max(sh.w,Math.ceil(String(sec.group).length*1.15)+5);g.use(0);g.el.classList.add('pg-unit');if(sec.colour)g.el.style.setProperty('--pg-unit',sec.colour);g.unit=true;
+      /* Pangea patch: a unit's column lights its handle on the curve, as the handle lights the column (decision 166) */g.el.dataset.unit=sec.group;const hand=()=>{const root=g.el.closest('.pg')||document;return [...root.querySelectorAll('.pg-hand')].find(x=>x.dataset.unit===sec.group)};
+      g.el.addEventListener('pointerenter',()=>{const x=hand();if(x){x.classList.add('is-hover');x.dispatchEvent(new Event('pointerenter'))}});g.el.addEventListener('pointerleave',()=>{const x=hand();if(x){x.classList.remove('is-hover');x.dispatchEvent(new Event('pointerleave'))}});
+      out.push(g);return}
+    groupBlocks(sec.group,items,cols,maxRows,fr).forEach(b=>out.push(b))});
+  /* Pangea patch: every unit's column as wide as the widest (decision 165), as a console's channels are. */
+  {const us=out.filter(b=>b.unit);if(us.length>1){const w=Math.max.apply(null,us.map(b=>b.shapes[0].w));us.forEach(b=>{b.shapes[0].w=w;b.use(0)})}}
+  /* Pangea patch: a run of unit columns side by side in the section order is one block (decision 167), so the flow never wraps one unit onto the next row; a run wider than the page is left as it was. */
+  for(let i=0;i<out.length;i++){if(!out[i].unit)continue;let j=i;while(j+1<out.length&&out[j+1].unit)j++;const run=out.slice(i,j+1);if(run.length>1){const row=unitRow(run);if(row.shapes[0].w<=cols)out.splice(i,run.length,row)}}
+  (S.meters||[]).forEach(m=>{if(m&&!(S.hero_trace&&m.id===S.hero_trace.id)&&!S.sections.some(s=>s.controls.indexOf(m.id)>=0))out.push(wb(ctx.meter(ws,m.id),null,'none'))});
   if(S.meter&&!sk.meter&&S.meter.type!=='vu_needle')out.push(wb(ctx.meter(ws),null,'none'));
-  if(S.step_grid&&!sk.steps)out.push(Object.assign(wb(ctx.steps(ws,cols-2),null,'none'),{full:true}));
+  if(S.step_grid&&!sk.steps){const g=Object.assign(wb(ctx.steps(ws,cols-2),null,'none'),{full:true});/* Pangea patch: a pattern drawn first, as the panel's hero (step_grid.first) */if(S.step_grid.first)out.unshift(g);else out.push(g)}
+  /* Pangea patch: a trace drawn first, across the panel, as the hero (hero_trace, decision 137): the listed meter at its hero size, the full row wide. */
+  if(S.hero_trace&&!sk.trace){const el=ctx.meter('hero',S.hero_trace.id);el._fp=[(cols-2)*8,el._fp[1]];out.unshift(Object.assign(wb(el,null,'none'),{full:true}))}
   return out}
+/* Pangea patch: the More drawer (decision 156). A section flagged drawer is drawn as a closed strip at the foot of the panel: its name, and its controls' current values on one line. A press opens it inline below the panel, where its controls are drawn as any section's, at their own sizes, on one tall page; a second press closes it. Its controls are drawn at once and hidden while it is closed, so the host finds them as it finds any control; the values on the strip follow the controls. The panel's height changes with it, which the host's size watch reports. */
+const DRAWER_COLS={display_first:108,flat_panel:104,hardware_unit:98,hero_knob:104,synth_page:109,poster:104,side_columns:104};
+function drawer(ctx,sec){const S=ctx.S,cols=wc(S,DRAWER_COLS[S.layout]||104),el=h('pg-drawer pg-legible'),bar=h('pg-drawer-bar',null,'button'),vals=h('pg-drawer-vals'),body=h('pg-drawer-body');
+  bar.type='button';bar.append(h('pg-drawer-name','<span>'+esc(sec.group)+'</span>'),vals,h('pg-drawer-arrow'));
+  const ids=sec.controls.filter(id=>!isMeter(S,id)),line=()=>{vals.textContent=ids.map(id=>{const p=ctx.gp(id);return p.label+' '+fmt(p,toVal(p,ctx.n(id)))}).join(' \u00b7 ')};
+  ids.forEach(id=>ctx.sub(id,line));line();
+  const items=sec.controls.map(id=>{const e=isMeter(S,id)?ctx.meter('s',id):ctx.ctl(id,'s');return {el:e,w:Math.ceil(e._fp[0]/8),h:Math.ceil(e._fp[1]/8)}});
+  if(items.length){const bl=groupBlocks(sec.group,items,cols,1000,'none');bl.forEach(b=>{const t=b.el.querySelector('.pg-g-t');if(t)t.remove()});const f=flow(bl,cols,1000).el;/* the drawer's page is not one of the panel's pages: the host counts those */f.querySelectorAll('.pg-page').forEach(pg=>{pg.classList.remove('pg-page');pg.classList.add('pg-drawer-page')});body.append(f)}
+  let open=false;el.setOpen=o=>{open=!!o;el.classList.toggle('is-open',open);bar.setAttribute('aria-expanded',open?'true':'false')};el.isOpen=()=>open;
+  bar.addEventListener('click',()=>el.setOpen(!open));el.setOpen(false);el.append(bar,body);return el}
 function flowInto(host,ctx,bl,cols,maxRows){const f=flow(bl,cols,maxRows);if(f.pages>1)host.append(mkTabs(f.labels,f.show,ctx.S.tab_style||TABS[ctx.S.layout]));host.append(f.el);return f}
 const LAYOUT={
  display_first(ctx){const S=ctx.S,win=h('pg-win pg-on-bg'),n=count(S),sz=AUTO.display_first(n),hero=S.hero&&S.hero.control,side=h('pg-side'),stage=h('pg-stage');
   add(win,hdr(ctx),top(ctx));/* Pangea patch: no display in the spec, no display drawn: the made-up live spectrum moved with no sound behind it (decision 76). The stage keeps what its side holds, and is left out when that is nothing. */if(S.display)stage.append(ctx.display('l',true));else stage.classList.add('is-bare');
   if(S.xy_pad)side.append(fix(ctx.xy('l')));if(hero)side.append(fix(ctx.ctl(hero,'l','fader_v')));if(S.meter&&S.meter.type!=='vu_needle')side.append(fix(ctx.meter('l')));if(side.children.length)stage.append(side);if(stage.children.length)win.append(stage);
-  if(S.step_grid){const st=h('pg-strip');st.append(fix(ctx.steps('s',108)));win.append(st)}
-  const bar=h('pg-ctlbar pg-mat pg-on-face'),mr=pageRows(S,sz==='m'?17:14)/* Pangea patch: page_rows */;flowInto(bar,ctx,blocks(ctx,()=>sz,108,mr,{display:1,xy:1,steps:1,hero:hero,meter:S.meter&&S.meter.type!=='vu_needle'}),108,mr);screws(bar);win.append(bar,foot(ctx));ctx.mat=bar;return win},
+  if(S.step_grid){const st=h('pg-strip');st.append(fix(ctx.steps('s',wc(S,108))));win.append(st)}
+  /* Pangea patch: a hero trace (decision 137) as a strip of its own under the stage, as the pattern is. */if(S.hero_trace){const st=h('pg-strip');st.append(fix(ctx.meter('hero',S.hero_trace.id)));win.append(st)}
+  const bar=h('pg-ctlbar pg-mat pg-on-face'),mr=pageRows(S,sz==='m'?17:14)/* Pangea patch: page_rows */;flowInto(bar,ctx,blocks(ctx,()=>sz,wc(S,108),mr,{display:1,xy:1,steps:1,trace:1,hero:hero,meter:S.meter&&S.meter.type!=='vu_needle'}),wc(S,108),mr);screws(bar);win.append(bar,foot(ctx));ctx.mat=bar;return win},
  flat_panel(ctx){const S=ctx.S,win=h('pg-face pg-mat pg-on-face'),n=count(S),sz=AUTO.flat_panel(n),hero=S.hero&&S.hero.control,body=h('pg-body');
-  add(win,top(ctx));const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(body,ctx,blocks(ctx,id=>id===hero?up(sz):sz,104,mr),104,mr);win.append(body,foot(ctx));screws(win);ctx.mat=win;return add(h('pg-win pg-on-bg'),hdr(ctx),win)},
+  add(win,top(ctx));const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(body,ctx,blocks(ctx,id=>id===hero?up(sz):sz,wc(S,104),mr),wc(S,104),mr);win.append(body,foot(ctx));screws(win);ctx.mat=win;return add(h('pg-win pg-on-bg'),hdr(ctx),win)},
  hardware_unit(ctx){const S=ctx.S,win=h('pg-win pg-on-bg'),n=count(S),sz=AUTO.hardware_unit(n),hero=S.hero&&S.hero.control,rw=h('pg-rackw'),rack=h('pg-rack pg-mat pg-on-face'),inn=h('pg-rack-in');
   const ear=()=>{const e=h('pg-ear');for(let i=0;i<2;i++){const s=h('pg-screw');s.style.setProperty('--sr',(i*67+25)+'deg');e.append(s,h('pg-slot'))}return e};
-  add(win,hdr(ctx));rack.append(ear(),inn,ear());add(inn,top(ctx));const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(inn,ctx,blocks(ctx,id=>id===hero?up(sz):sz,98,mr),98,mr);inn.append(foot(ctx));rw.append(rack);win.append(rw);ctx.mat=rack;return win},
+  add(win,hdr(ctx));rack.append(ear(),inn,ear());add(inn,top(ctx));const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(inn,ctx,blocks(ctx,id=>id===hero?up(sz):sz,wc(S,98),mr),wc(S,98),mr);inn.append(foot(ctx));rw.append(rack);win.append(rw);ctx.mat=rack;return win},
  hero_knob(ctx){const S=ctx.S,win=h('pg-face pg-mat pg-on-face'),hero=(S.hero&&S.hero.control)||(S.macros[0]&&S.macros[0].control)||/* Pangea patch: the first control, never a meter */S.sections.map(s=>s.controls.filter(id=>!isMeter(S,id))[0]).filter(id=>id!=null)[0],mm=S.macros.filter(m=>m.control===hero)[0],stage=h('pg-stage pg-legible'),body=h('pg-body');
   add(win,top(ctx));if(S.artwork&&S.artwork.mode==='illustration')stage.append(fix(ctx.illus()));if(S.display)stage.append(fix(ctx.display('s')));else if(S.xy_pad)stage.append(fix(ctx.xy('m')));
   stage.append(fix(mm?ctx.macro(mm,'l',true):ctx.ctl(hero,'l','hero')));if(S.meter)stage.append(fix(ctx.meter('m')));win.append(stage);
-  const n=count(S)-(mm?0:1),sz=AUTO.hero_knob(n),mr=pageRows(S,sz==='m'?17:14)/* Pangea patch: page_rows */;flowInto(body,ctx,blocks(ctx,()=>sz,104,mr,{display:1,xy:1,meter:1,illus:1,hero:hero}),104,mr);win.append(body,foot(ctx));screws(win);ctx.mat=win;return add(h('pg-win pg-on-bg'),hdr(ctx),win)},
+  const n=count(S)-(mm?0:1),sz=AUTO.hero_knob(n),mr=pageRows(S,sz==='m'?17:14)/* Pangea patch: page_rows */;flowInto(body,ctx,blocks(ctx,()=>sz,wc(S,104),mr,{display:1,xy:1,meter:1,illus:1,hero:hero}),wc(S,104),mr);win.append(body,foot(ctx));screws(win);ctx.mat=win;return add(h('pg-win pg-on-bg'),hdr(ctx),win)},
  synth_page(ctx){const S=ctx.S,win=h('pg-win pg-on-bg'),n=count(S),sz=AUTO.synth_page(n),st=h('pg-synth-top'),views=h('pg-views'),main=h('pg-view'),mv=h('pg-view');
-  add(win,hdr(ctx));add(st,top(ctx));const mr=pageRows(S,50)/* Pangea patch: page_rows */,bl=blocks(ctx,()=>sz,109,mr);bl.forEach(b=>b.el.classList.add('pg-mat','pg-on-face'));const f=flow(bl,109,mr);main.append(f.el);views.append(main);
+  add(win,hdr(ctx));add(st,top(ctx));const mr=pageRows(S,50)/* Pangea patch: page_rows */,bl=blocks(ctx,()=>sz,wc(S,109),mr);bl.forEach(b=>b.el.classList.add('pg-mat','pg-on-face'));const f=flow(bl,wc(S,109),mr);main.append(f.el);views.append(main);
   const labels=f.pages>1?f.labels.slice():['Controls'];if(S.modulation){labels.push('Modulation');mv.append(modView(ctx));views.append(mv)}
   const start=S.modulation&&S.view==='modulation'?labels.length-1:0,pick=i=>{const m=S.modulation&&i===labels.length-1;main.classList.toggle('is-on',!m);mv.classList.toggle('is-on',!!m);if(!m)f.show(i)};
   if(labels.length>1)st.append(mkTabs(labels,pick,S.tab_style||TABS.synth_page,start));pick(start);win.append(st,views,foot(ctx));screws(win);return win},
  poster(ctx){const S=ctx.S,win=h('pg-win pg-on-bg'),n=count(S),sz=AUTO.poster(n),place=(S.title&&S.title.placement)||'top_left',tp=top(ctx),po=h('pg-po'),L=h('pg-po-l pg-on-accent'),R=h('pg-po-r pg-mat pg-on-face');
   add(win,hdr(ctx));if(tp){if(place==='top_left')L.append(tp);else win.append(tp)}
   if(S.artwork&&S.artwork.mode==='illustration')L.append(ctx.illus());if(S.xy_pad)L.append(fix(ctx.xy('m')));S.macros.forEach(m=>L.append(fix(ctx.macro(m,'m'))));
-  const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(R,ctx,blocks(ctx,()=>sz,62,mr,{xy:1,macros:1,steps:1,illus:1}),62,mr);po.append(L,R);win.append(po);screws(R);
-  if(S.step_grid){const sp=h('pg-strip pg-mat pg-on-face');sp.append(fix(ctx.steps('m',108)));win.append(sp)}
+  const mr=pageRows(S,46)/* Pangea patch: page_rows */;flowInto(R,ctx,blocks(ctx,()=>sz,wc(S,62,.62),mr,{xy:1,macros:1,steps:1,trace:1,illus:1}),wc(S,62,.62),mr);po.append(L,R);win.append(po);screws(R);
+  if(S.step_grid){const sp=h('pg-strip pg-mat pg-on-face');sp.append(fix(ctx.steps('m',wc(S,108))));win.append(sp)}
+  /* Pangea patch: a hero trace (decision 137) as a strip of its own, as the pattern is. */if(S.hero_trace){const sp=h('pg-strip pg-mat pg-on-face');sp.append(fix(ctx.meter('hero',S.hero_trace.id)));win.append(sp)}
   win.append(foot(ctx));ctx.mat=R;return win},
  /* Pangea patch: side_columns, Pattern Player's Perform page (docs/felt-look.md). A section the spec gives a side (`side`: left or right, as a MIDI tool's two hands) stands in a column at that side, the left one in the highlight colour and the right one in the accent; in the middle, a stage of the XY pad and the chord map side by side and the notes under them, then the other sections in order; and along the foot a bar with the variation (S.generate) before the credit. Each column packs its own sections, with pages of its own only when it must. */
  side_columns(ctx){const S=ctx.S,win=h('pg-face pg-mat pg-on-face'),n=count(S),sz=AUTO.side_columns(n),cols=h('pg-cols'),mr=pageRows(S,62);add(win,top(ctx));
   const sideOf=s=>s.side==='left'||s.side==='right'?s.side:'centre',of=k=>S.sections.filter(s=>sideOf(s)===k),gen=S.generate||null;
   const part=k=>{const list=of(k).map(s=>({group:s.group,side:s.side,controls:s.controls.filter(id=>id!==gen)})).filter(s=>s.controls.length);return list.length?blocks(Object.assign(Object.create(ctx),{S:Object.assign({},S,{sections:list})}),()=>sz,k==='centre'?CW_C(of('left').length,of('right').length):SIDE_C,mr,{display:1,xy:1,steps:1,macros:1,illus:1,meter:1}):[]};
   /* each side 22 columns (176 units: four step bars), the middle the rest, less the gaps */
-  const SIDE_C=22,CW_C=(l,r)=>104-(l?SIDE_C+2:0)-(r?SIDE_C+2:0);
+  const SIDE_C=22,CW_C=(l,r)=>wc(S,104)-(l?SIDE_C+2:0)-(r?SIDE_C+2:0);
   ['left','centre','right'].forEach(k=>{const bl=part(k),col=h('pg-col');col.dataset.side=k;
     if(k==='centre'){const st=h('pg-cstage'),top2=h('pg-cstage-t');if(S.xy_pad)top2.append(ctx.xy('s'));if(S.chord_map)top2.append(ctx.chordMap('s'));if(top2.children.length)st.append(top2);if(S.note_roll)st.append(ctx.noteRoll('s'));if(st.children.length)col.append(st)}
     const w=k==='centre'?CW_C(of('left').length,of('right').length):SIDE_C;col.style.setProperty('--cols',w);if(bl.length){const box=h('pg-col-flow');col.append(box);flowInto(box,ctx,bl,w,mr)}
     if(col.children.length||k==='centre')cols.append(col)});
+  /* Pangea patch (decision 174): a pattern in side columns is a strip of its own over the columns, as display_first and poster draw it; before, its steps left their sections and nothing drew them. */if(S.step_grid){const st=h('pg-strip');st.append(fix(ctx.steps('s',wc(S,104))));win.append(st)}
   win.append(cols);const bar=h('pg-cfoot');if(gen){const g=ctx.ctl(gen,'m','generate');bar.append(g)}bar.append(foot(ctx));win.append(bar);ctx.mat=win;return add(h('pg-win pg-on-bg'),hdr(ctx),win)}
 };
 /* synth_page modulation view: sources with a shape display + their controls, and a list of fixed routings (source → target, amount). Never a patch bay. */
@@ -501,6 +668,9 @@ function pick(p,S,a){if(a.as)return a.as;if(p.tempo)return 'tempo_sync';if(p.kin
 const rlWrap=(N,a)=>N<=5&&Math.cos(a)>-.01;
 const rlChars=(t,wrap)=>{const ws=String(t).trim().split(/\s+/);if(!wrap||ws.length<2)return String(t).length;let best=Infinity;for(let k=1;k<ws.length;k++)best=Math.min(best,Math.max(ws.slice(0,k).join(' ').length,ws.slice(k).join(' ').length));return best};
 /* Pangea patch: the width a stepped_rotary needs for its position names (rotary): each name starts outside the knob at its position's angle and runs outward, or is centred above it, and the control is as wide as the furthest name on either side, the active name in bold. */
+/* Pangea patch: decision 155. The width a three-way switch, a slide switch or a button column needs for its names, in units. */
+function namesNeed(type,p,cw){const ch=p.kind==='toggle'?['Off','On']:(p.choices||[]),L=Math.max(0,...ch.map(c=>String(c).length));
+  if(type==='three_way')return Math.ceil((40+L*cw)/8)*8;if(type==='slide_switch')return Math.ceil((ch.length*(L*cw+6))/8)*8;if(type==='button_column')return Math.ceil((30+L*cw)/8)*8;return 0}
 function rotaryNeed(p,size,cw){const N=(p.choices||[]).length;if(N<2||N>8)return 0;const d={s:36,m:54,l:80}[size]||54,ra=d/2+5;let half=0;
   p.choices.forEach((c,i)=>{const a=(-135+270*i/(N-1))*Math.PI/180,sx=Math.abs(Math.sin(a)),w=rlChars((p.short&&p.short[i])||c,rlWrap(N,a))*cw*1.05;half=Math.max(half,sx>.3?sx*ra+w:sx*ra+w/2)});return Math.ceil(2*half/8)*8}
 /* Pangea patch: a label of two or more words wraps within its control less LGAP units, so its text keeps at least that gap from the next control's label: HIMID FREQ and HIMID GAIN read as one run of words when each filled its control and the six units beside it. The box is never narrower than the longest word, nor narrower than a label of three or more words needs to stay on two lines when it did before, nor wider than before. A one-word label is as before. */
@@ -521,8 +691,18 @@ P.render=function(root,spec,params){if(root._ro)root._ro.disconnect();
    user(id,n){bases[id]=n;ctx.set(id,n)},sub(id,f){(subs[id]=subs[id]||[]).push(f)},
    ctl(id,size,force){const p=gp(id),a=(S.arrangement||{})[id]||{};let type=force||pick(p,S,a);size=(!force&&a.size)||size;const o={size,n:ctx.n(id),aria:p.aria/* Pangea patch */,cwn:CWN/* Pangea patch: the width of a position name's character, for rotary */};
      if(type==='knob')o.look=S.knob_style;else if(type==='fader'||type==='fader_v'||type==='fader_h')o.look=S.fader_style;else if(type==='stepped_rotary')o.knobLook=S.knob_style==='hero'?'flat_ring':S.knob_style;
-     if(type==='segmented'&&p.kind!=='toggle'&&p.kind!=='choice')type='knob';if((type==='dropdown'||type==='stepped_rotary')&&p.kind!=='choice')type=p.kind==='toggle'?'toggle':'knob';
-     const el=control(type,p,o);{const L=Math.max.apply(null,String(p.label).split(/[\s-]+/).map(w=>w.length))+(linked[id]?1.5:0),need=Math.max(Math.ceil((L*CW-6)/8)*8,type==='stepped_rotary'?rotaryNeed(p,size,CWN):0);if(need>el._fp[0])el._fp=[need,el._fp[1]];fitLabel(el,String(p.label),L*CW,CW)}if(linked[id])el._lbl.insertAdjacentHTML('afterbegin','<i class="pg-link"></i>');
+     if(type==='segmented'&&p.kind!=='toggle'&&p.kind!=='choice'&&p.kind!=='momentary')type='knob';if((type==='dropdown'||type==='stepped_rotary')&&p.kind!=='choice')type=p.kind==='toggle'?'toggle':'knob';if(!canDraw(type,p))type=p.kind==='toggle'?'toggle':p.kind==='momentary'?'lit_button':p.kind==='choice'?'dropdown':'knob';
+     /* Pangea patch: a range pair the page joined (decision 160) is always one range slider, whatever forced another type, so its high control is never lost: each handle writes its own control. */
+     if(p.range){const R=p.range,el=control('range_slider',p,Object.assign({},o,{n2:ctx.n(R.high),hi:gp(R.high),label:R.label,look:S.fader_style}));el.onInput=(n,high)=>ctx.user(high?R.high:id,n);ctx.sub(id,n=>el.setLo(n,true));ctx.sub(R.high,n=>el.setHi(n,true));return el}
+     /* Pangea patch: a tempo group (decision 141) is a knob, or the hero knob: free it turns the free control's own range and reads it, synced it steps the menu's note values and reads them, and a Sync pill under its label switches between the two. tk(sync) draws it in a mode; ctx.ctl draws it again in the other mode, in the same place and size, when Sync changes. */let tk=null;if(p.tempo&&(type==='tempo_sync'||type==='knob'||type==='hero')){const T=p.tempo,D=T.choices,kt=type==='hero'?'hero':'knob',kl=kt==='knob'?S.knob_style:o.look;type=kt;
+       tk=sy=>{const q=sy?Object.assign({},p,{kind:'choice',choices:D,min:0,max:D.length-1,steps:D.length,scale:undefined,unit:'',bipolar:false,default:0}):Object.assign({},p),e=control(kt,q,Object.assign({},o,{look:kl,n:sy?ctx.n(T.division):ctx.n(id)}));e._ts={sync:sy};e.dataset.tempo=sy?'sync':'free';
+         const b=h('pg-sync'+(sy?' is-on':''),'Sync');b.setAttribute('role','button');b.setAttribute('aria-pressed',String(sy));b.title=sy?'Synced to the host: click for free time':'Free time: click to sync to the host';['pointerdown','dblclick'].forEach(ev=>b.addEventListener(ev,x=>x.stopPropagation()));b.addEventListener('click',x=>{x.stopPropagation();ctx.user(T.sync,sy?0:1)});e.append(b);e._fp=[e._fp[0],e._fp[1]+16];return e}}
+     const el=tk?tk(ctx.n(p.tempo.sync)>=.5):control(type,p,o);{const L=Math.max.apply(null,String(p.label).split(/[\s-]+/).map(w=>w.length))+(linked[id]?1.5:0),need=Math.max(Math.ceil((L*CW-6)/8)*8,type==='stepped_rotary'?rotaryNeed(p,size,CWN):0,type==='segmented'&&p.kind==='momentary'?Math.ceil((String(p.label).length*CW+16)/8)*8:0/* Pangea patch: a held button's whole name is on it, on one line (decision 153) */,namesNeed(type,p,CW)/* Pangea patch: decision 155 */);if(need>el._fp[0])el._fp=[need,el._fp[1]];fitLabel(el,String(p.label),L*CW,CW)}if(linked[id])el._lbl.insertAdjacentHTML('afterbegin','<i class="pg-link"></i>');
+     /* Pangea patch: greyed out while unused (decision 141, mapping.js activeLinks): p.active names the switch or menu and the values it is used at. */
+     if(p.active){const A=p.active,q=gp(A.id),use=n=>{let v=toVal(q,n);if(q.values)v=q.values[Math.round(v)];const on=A.values.some(x=>Math.abs(x-v)<1e-6);if(on){delete el.dataset.state;el.tabIndex=0}else{el.dataset.state='disabled';el.tabIndex=-1}};use(ctx.n(A.id));ctx.sub(A.id,use)}
+     if(tk){const T=p.tempo;let cur=el;const bind=e=>{e.onInput=n=>ctx.user(e._ts.sync?T.division:id,n)};bind(el);
+       ctx.sub(T.sync,n=>{const sy=n>=.5;if(cur._ts.sync===sy)return;const nx=tk(sy);nx._fp=cur._fp;nx.style.cssText=cur.style.cssText;nx._lbl.style.cssText=cur._lbl.style.cssText;if(cur._lbl.dataset.fit!=null)nx._lbl.dataset.fit='';bind(nx);if(cur.parentNode)cur.replaceWith(nx);cur=nx});
+       ctx.sub(T.division,n=>{if(cur._ts.sync)cur.setN(n,true)});ctx.sub(id,n=>{if(!cur._ts.sync)cur.setN(n,true)});return el}
      el.onInput=n=>ctx.user(id,n);ctx.sub(id,n=>el.setN(n,true));return el},
    macro(m,size,hero){const p=gp(m.control),el=macro(p,{size,hero,n:ctx.n(m.control),targets:(m.targets||[]).map(t=>gp(t).label)});el._fp=hero?[264,288]:SZ.macro[size];
      el.onInput=n=>{vals[m.control]=n;(m.targets||[]).forEach(t=>{const b=bases[t]!=null?bases[t]:toN(gp(t),gp(t).default);ctx.set(t,clamp(b+n*(1-b)*.85))})};return el},
@@ -537,19 +717,30 @@ P.render=function(root,spec,params){if(root._ro)root._ro.disconnect();
    chordMap(size){const el=chordMap({size,label:(S.chord_map&&S.chord_map.label)||'Chord map'});el.onChoose=S.chord_map&&S.chord_map.choose?(d,st)=>{if(ctx.onChoose)ctx.onChoose(d,st)}:null;ctx.parts.chord_map=el;return el},
    noteRoll(size){const el=noteRoll({size,label:(S.note_roll&&S.note_roll.label)||'Notes',note:(S.note_roll&&S.note_roll.note)||''});ctx.parts.note_roll=el;return el},
    xy(size){const X=S.xy_pad,px=gp(X.x),py=gp(X.y),el=xy({x:px,y:py,size,nx:ctx.n(X.x),ny:ctx.n(X.y)});el.onInput=(x,y,mx,my)=>{/* Pangea patch: only the axes that moved */if(mx!==false)ctx.user(X.x,x);if(my!==false)ctx.user(X.y,y)};ctx.sub(X.x,n=>el.setXY(n,el._y,true));ctx.sub(X.y,n=>el.setXY(el._x,n,true));return el},
-   steps(size,cols){const G=S.step_grid;return steps({n:G.steps||16,size,label:G.label||'Steps',flags:G.flags||[],cols,live:true})},
+   steps(size,cols){const G=S.step_grid;if(!G.controls)return steps({n:G.steps||16,size,label:G.label||'Steps',flags:G.flags||[],cols,live:true});
+     /* Pangea patch: a note pattern (decision 174) reads its bars as notes. */if(G.notes)return noteSteps(ctx,G,G.size||size,cols);
+     /* Pangea patch: a pattern of rows (decision 169) has a voice selector over its grid. */if(Array.isArray(G.rows)&&G.rows.length>1)return voiceSteps(ctx,G,size,cols);
+     /* Pangea patch: a pattern (mapping.js): the grid's bars are real controls, one each, in order. A drag sets that control, a control that moves sets its bar, and the host lights the step playing through setPlay; nothing runs by itself. */
+     const ids=G.controls,el=steps({n:ids.length,size:G.size||size,label:G.label||'Pattern',flags:[],cols,live:false,toggle:false,pos:null,data:ids.map(id=>({on:1,v:ctx.n(id)}))});
+     /* Pangea patch (decision 174): a stepped bar is set to the whole step it lands on, so it never shows a value its control does not hold. */el.onInput=(data,i)=>{if(ids[i]!=null)ctx.user(ids[i],snap(ctx.gp(ids[i]),data[i].v))};ids.forEach((id,i)=>ctx.sub(id,n=>el.setStep(i,n)));el.dataset.pattern='1';return el},
    display(size,fill){const D=S.display,hs=D.handles,o={kind:D.type,size,label:D.label,spectrum:D.spectrum,live:true,handles:!!hs||!!D.bind};
      const fpos=(p,n)=>clamp(Math.log10(toVal(p,n)/20)/3),fn=(p,f)=>toN(p,clamp(20*Math.pow(1000,f),p.min,p.max));
      if(D.type==='filter_response'&&hs)o.bands=hs.map(x=>({f:fpos(gp(x.x),ctx.n(x.x)),g:x.y?ctx.n(x.y)*2-1:0,q:x.q?ctx.n(x.q):.5,type:x.type}));
+     /* Pangea patch: the handles' names, units and Q, the scales, and a readout in the controls' own units (decision 166) */
+     if(D.type==='filter_response'&&hs){o.labels=hs.map(x=>x.label||null);o.units=hs.map(x=>x.unit||null);o.qs=hs.map(x=>!!x.q);o.axes=!!D.axes;
+       o.dbRange=Math.max.apply(null,[0].concat(hs.filter(x=>x.y).map(x=>{const p=gp(x.y);return Math.max(Math.abs(p.min),Math.abs(p.max))})));
+       o.readout=(i,b)=>{const x=hs[i],pf=gp(x.x);let t=fmt(pf,toVal(pf,fn(pf,b.f)));if(x.y){const pg=gp(x.y),v=toVal(pg,(b.g+1)/2);t+=' · '+(v>0?'+':'')+fmt(pg,v)}if(x.q){const pq=gp(x.q);t+=' · Q '+fmt(pq,toVal(pq,b.q))}return t}}
      if(D.type==='envelope'&&D.bind){o.env={};['a','d','s','r'].forEach(k=>{if(D.bind[k])o.env[k]=ctx.n(D.bind[k])})}
      const el=display(o);if(fill)el._fp=null;
      if(D.type==='filter_response'&&hs){hs.forEach((x,i)=>{const b=el._d.bands[i];ctx.sub(x.x,n=>{b.f=fpos(gp(x.x),n);el.draw()});if(x.y)ctx.sub(x.y,n=>{b.g=n*2-1;el.draw()});if(x.q)ctx.sub(x.q,n=>{b.q=n;el.draw()})});
-       el.onHandle=(i,st)=>{const x=hs[i],b=st.bands[i];ctx.user(x.x,fn(gp(x.x),b.f));if(x.y)ctx.user(x.y,(b.g+1)/2)}}
+       el.onHandle=(i,st)=>{const x=hs[i],b=st.bands[i];ctx.user(x.x,fn(gp(x.x),b.f));if(x.y)ctx.user(x.y,(b.g+1)/2)};el.onQ=(i,st)=>{const x=hs[i];if(x.q)ctx.user(x.q,st.bands[i].q)}}
+     /* Pangea patch: each handle in its unit's colour (decision 165), the colour of the column that holds its band. */
+     if(D.type==='filter_response'&&hs)el.querySelectorAll('.pg-hand').forEach((hd,i)=>{const c=hs[i]&&hs[i].colour;if(c){hd.classList.add('pg-unit-hand');hd.style.setProperty('--pg-unit',c)}});
      if(D.type==='envelope'&&D.bind){const B=D.bind;['a','d','s','r'].forEach(k=>{if(B[k])ctx.sub(B[k],n=>{el._d.env[k]=n;el.draw()})});el.onHandle=(i,st)=>{[['a'],['d','s'],['r']][i].forEach(k=>B[k]&&ctx.user(B[k],st.env[k]))}}
      return el}};
-  const win=LAYOUT[S.layout](ctx);root.textContent='';root.append(win);
+  const win=LAYOUT[S.layout](ctx);/* Pangea patch: each section flagged drawer is drawn at the foot of the panel, above the footer (drawer) */S.sections.filter(s=>s.drawer).forEach(sec=>{const d=drawer(ctx,sec),ft=win.querySelector('.pg-foot');if(ft)ft.before(d);else win.append(d)});root.textContent='';root.append(win);
   if(S.artwork&&S.artwork.src)art(ctx,S.artwork.mode==='background'?win:(ctx.mat||win));
-  const size=w=>{if(w)root.style.setProperty('--u',(w/900)+'px')};size(root.clientWidth);
+  const size=w=>{if(w)root.style.setProperty('--u',(w/canvasOf(S))+'px')};size(root.clientWidth);
   if(typeof ResizeObserver!=='undefined'){root._ro=new ResizeObserver(e=>size(e[0].contentRect.width));root._ro.observe(root)}
   root._ctx=ctx;return ctx};
 

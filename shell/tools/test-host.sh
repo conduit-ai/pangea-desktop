@@ -82,6 +82,9 @@ module "$SHELL_DIR/tools/fixtures/meters/step-drive" test-step-drive 1
 module "$SHELL_DIR/tools/fixtures/meters/meter-keys" test-meter-keys 1
 # Song Gate, decision 123's song-synced example: a gate that follows the song.
 module "$SHELL_DIR/tools/fixtures/song-gate" test-song-gate 1
+# Many Controls (tools/fixtures/many-controls): 140 controls, more than the 128 slots before decision 175.
+# It is opened from its module folder, not the list, so the list's checks are as they were.
+module "$SHELL_DIR/tools/fixtures/many-controls" test-many-controls 1
 cp "$SHELL_DIR/tools/fixtures/meters/expected.json" "$HOST/meters-expected.json"
 module "$SHELL_DIR/examples/glass-chorus" test-old-abi 1
 python3 -I - "$HOST/modules/test-old-abi/v1/manifest.json" <<'EOF'

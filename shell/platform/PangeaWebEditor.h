@@ -57,16 +57,33 @@
 // value would be a frozen one. A null rests the meter and darkens the steps. A value Faust made
 // infinite goes as 1e30 or -1e30, which the page places as the site places an infinity, and one
 // that is not a number as null: JSON carries neither.
+//
+// The plugin's own levels (decision 146). A processor that hands its HostLevels (PangeaMeters.h)
+// tells the page so (`host: { out, in }`, `in` for an effect), and its input and output peaks go in
+// the same "meters" event, in dBFS to a tenth of a decibel, as "pangea:out" (the louder side),
+// "pangea:out:l", "pangea:out:r" and the same for "in", null whenever the meters rest. In the same
+// event, since the page rests every meter a "meters" event leaves out. The page draws an Output or
+// Input level a person added in Edit layout only when `host` says the plugin reports it, so a plugin
+// built before this shows none rather than one that never moves.
+//
+// The spectrum of the plugin's output (decision 163). A processor that hands its HostSpectrum
+// (PangeaSpectrum.h) tells the page so (`host.spectrum`). A page whose panel has a filter response
+// display then asks for it (wantSpectrum), and from then the tap copies the output, the timer works
+// out its bands (SpectrumAnalysis) and they go to the page as "spectrum" events, `bands` in
+// decibels, whenever new sound has come; `bands` is null, once, when the meters rest. A page that
+// does not ask costs the audio thread one flag read a block and the editor nothing.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include "PangeaMeters.h"
 #include "PangeaModel.h"
 #include "PangeaNotes.h"
 #include "PangeaParamSource.h"
+#include "PangeaSpectrum.h"
 #include "PangeaWebData.h"
 
 namespace pangea
@@ -143,9 +160,12 @@ public:
     WebEditor (juce::AudioProcessor& p, const ParamSource& s, const std::vector<Control>& controls,
                const juce::String& name, const void* uiData, size_t uiSize,
                const std::vector<LogicControl>& logic = {}, const notes::Display* displayState = nullptr,
-               const Credit& builtBy = {}, const MeterTaps* meterTaps = nullptr, notes::Heard* heardNotes = nullptr)
+               const Credit& builtBy = {}, const MeterTaps* meterTaps = nullptr, notes::Heard* heardNotes = nullptr,
+               const HostLevels* levels = nullptr, HostSpectrum* spectrum = nullptr)
         : AudioProcessorEditor (p), state (s), pluginName (name), credit (builtBy), display (displayState), heard (heardNotes),
           meters (meterTaps != nullptr && meterTaps->kind() != "midi" ? meterTaps : nullptr),
+          hostLevels (meterTaps != nullptr && meterTaps->kind() != "midi" ? levels : nullptr),
+          hostSpectrum (meterTaps != nullptr && meterTaps->kind() != "midi" ? spectrum : nullptr),
           bypassParam (p.getBypassParameter()), opened (juce::Time::getMillisecondCounterHiRes()),
           browser (makeOptions (controls, logic, uiData, uiSize), [this] (const juce::String& url) { leaving (url); })
     {
@@ -172,6 +192,8 @@ public:
         endGestures();
         if (heard != nullptr)
             heard->listeners.fetch_sub (1);
+        if (spectrumWanted)
+            hostSpectrum->want (false);
     }
 
     void resized() override { browser.setBounds (getLocalBounds()); }
@@ -187,7 +209,9 @@ public:
     std::function<void (const juce::String&)> onOpenSite;
 
 private:
-    static constexpr int width = 720;   // Pangea's panel width; the library scales to it (one unit = width / 900)
+    static constexpr int width = 720;   // a panel with no size (decision 143): the library scales to it (one unit = width / 900)
+    // Room left on the screen around a planned panel's window: the host's title bar, and the Pangea plugin's own bar and foot.
+    static constexpr int screenMarginX = 40, screenMarginY = 140;
 
     ParamSource state;
     juce::String pluginName;
@@ -201,6 +225,18 @@ private:
     // The sound code's bar graphs (PangeaMeters.h), null for a MIDI tool, which has none. What the
     // page was last sent of them, the block count when the timer last saw it move, and when.
     const MeterTaps* meters = nullptr;
+    // The levels the plugin measures itself (decision 146), null for a MIDI tool and for a build
+    // that hands none. Sent with the meters' values, in dBFS, as "pangea:out" (the louder side),
+    // "pangea:out:l", "pangea:out:r" and the same for "in".
+    const HostLevels* hostLevels = nullptr;
+    std::array<float, 6> hostShown {};
+    bool hostShownNull = true;
+    // The plugin's output for the spectrum behind a curve (decision 163), null for a MIDI tool and
+    // for a build that hands none. Nothing is copied or worked out until the page asks.
+    HostSpectrum* hostSpectrum = nullptr;
+    bool spectrumWanted = false, spectrumShownNull = true;
+    std::unique_ptr<SpectrumAnalysis> spectrumAnalysis;
+    std::vector<float> spectrumLatest;
     std::vector<juce::Identifier> meterIds;
     std::vector<float> metersShown;
     std::vector<bool> metersShownNull;
@@ -265,6 +301,10 @@ private:
             o->setProperty ("style", c.style);
             if (c.playhead >= 0)
                 o->setProperty ("playhead", c.playhead);   // a step of the sound code's own sequencer (decision 89)
+            if (c.tempo.isNotEmpty())
+                o->setProperty ("tempo", c.tempo);         // one control for a tempo group (decision 141)
+            if (c.active.isNotEmpty())
+                o->setProperty ("active", c.active);       // greyed out while unused (decision 141)
             list.add (juce::var (o.get()));
 
             watched.emplace_back (c.id, param);
@@ -327,6 +367,19 @@ private:
             faust->setProperty ("tree", meters->soundTree());
             data->setProperty ("faust", juce::var (faust.get()));
         }
+        // The levels the plugin measures itself (decision 146): the page draws a meter a person added
+        // for one only when this says the plugin reports it.
+        if (hostLevels != nullptr)
+        {
+            juce::DynamicObject::Ptr host = new juce::DynamicObject();
+            host->setProperty ("out", true);
+            if (hostLevels->measuresInput())
+                host->setProperty ("in", true);
+            // The spectrum of its output, for a page that asks (decision 163).
+            if (hostSpectrum != nullptr)
+                host->setProperty ("spectrum", true);
+            data->setProperty ("host", juce::var (host.get()));
+        }
         // Pangea's bypass: with it the page draws its header bar, the name and the bypass button.
         if (bypassParam != nullptr)
         {
@@ -366,6 +419,12 @@ private:
             {
                 if (a.size() >= 1 && a[0].isBool())
                     setBypass ((bool) a[0]);
+                done ({});
+            })
+            .withNativeFunction ("wantSpectrum", [this] (const juce::Array<juce::var>& a, Completion done)
+            {
+                if (a.size() >= 1 && a[0].isBool())
+                    wantSpectrum ((bool) a[0]);
                 done ({});
             });
        #if JUCE_WINDOWS
@@ -554,8 +613,59 @@ private:
         }
 
         // The meters' values (decision 91), whenever one is not what the page was last told.
-        if (meters != nullptr && meters->size() > 0 && reported)
+        if (meters != nullptr && (meters->size() > 0 || hostLevels != nullptr) && reported)
             sendMeters();
+
+        // The output's spectrum (decision 163), for a page that asked.
+        if (spectrumWanted && reported)
+            sendSpectrum();
+    }
+
+    /** The page's panel has a curve to draw the spectrum behind, or (false) no longer wants it. */
+    void wantSpectrum (bool yes)
+    {
+        if (hostSpectrum == nullptr || meters == nullptr || yes == spectrumWanted)
+            return;
+        spectrumWanted = yes;
+        if (yes)
+        {
+            if (spectrumAnalysis == nullptr)
+                spectrumAnalysis = std::make_unique<SpectrumAnalysis>();
+            spectrumLatest.assign ((size_t) SpectrumAnalysis::size, 0.0f);
+            spectrumShownNull = true;
+        }
+        hostSpectrum->want (yes);
+    }
+
+    /** The bands of the output's last 8192 samples, when new sound has come and the plugin is heard;
+        null, once, when it is not (the meters' own rule, meterHeard), and what was kept is forgotten. */
+    void sendSpectrum()
+    {
+        const int arrived = hostSpectrum->take (spectrumLatest);
+        juce::DynamicObject::Ptr message = new juce::DynamicObject();
+        if (! meterHeard (juce::Time::getMillisecondCounterHiRes()))
+        {
+            if (arrived > 0)
+                std::fill (spectrumLatest.begin(), spectrumLatest.end(), 0.0f);
+            if (spectrumShownNull)
+                return;
+            spectrumShownNull = true;
+            message->setProperty ("bands", juce::var());
+        }
+        else
+        {
+            if (arrived <= 0 || ! browser.isShowing())
+                return;
+            std::array<float, SpectrumAnalysis::numBands> now {};
+            spectrumAnalysis->bandsOf (spectrumLatest, hostSpectrum->sampleRate(), now.data());
+            juce::Array<juce::var> bands;
+            bands.ensureStorageAllocated (SpectrumAnalysis::numBands);
+            for (const float v : now)
+                bands.add (std::round ((double) v * 10.0) / 10.0);
+            spectrumShownNull = false;
+            message->setProperty ("bands", bands);
+        }
+        browser.emitEventIfBrowserIsVisible ("spectrum", juce::var (message.get()));
     }
 
     /** Whether anything of the plugin is heard now: Pangea's bypass is off, and the host has run the
@@ -591,6 +701,23 @@ private:
             metersShownNull[i] = none;
             metersShown[i] = none ? 0.0f : v;
         }
+        // The plugin's own levels (decision 146): taken every look, so a peak waits for no one, and
+        // sent to a tenth of a decibel, at rest whenever the meters are.
+        if (hostLevels != nullptr)
+        {
+            const auto db = [] (float peak)
+            {
+                const float v = 20.0f * std::log10 (juce::jmax (peak, 1.0e-5f));
+                return std::round (juce::jlimit (-90.0f, 6.0f, v) * 10.0f) / 10.0f;
+            };
+            const float outL = db (hostLevels->takeOut (0)), outR = db (hostLevels->takeOut (1));
+            const float inL = db (hostLevels->takeIn (0)), inR = db (hostLevels->takeIn (1));
+            const std::array<float, 6> now { juce::jmax (outL, outR), outL, outR, juce::jmax (inL, inR), inL, inR };
+            if (heard != ! hostShownNull || (heard && now != hostShown))
+                changed = true;
+            hostShownNull = ! heard;
+            hostShown = now;
+        }
         if (! changed)
             return;
         metersSent = true;
@@ -600,6 +727,13 @@ private:
             const float v = metersShown[i];
             values->setProperty (meterIds[i], metersShownNull[i] ? juce::var()
                                                                  : juce::var (std::isinf (v) ? (v > 0 ? 1.0e30 : -1.0e30) : (double) v));
+        }
+        if (hostLevels != nullptr)
+        {
+            static const char* const names[] { "pangea:out", "pangea:out:l", "pangea:out:r", "pangea:in", "pangea:in:l", "pangea:in:r" };
+            const int count = hostLevels->measuresInput() ? 6 : 3;
+            for (int i = 0; i < count; ++i)
+                values->setProperty (juce::Identifier (names[i]), hostShownNull ? juce::var() : juce::var ((double) hostShown[(size_t) i]));
         }
         juce::DynamicObject::Ptr message = new juce::DynamicObject();
         message->setProperty ("values", juce::var (values.get()));
@@ -612,7 +746,31 @@ private:
         // again, and the meters' values, since a new drawing's meters wait at rest to be told.
         bypassSent = false;
         metersSent = false;
-        const int h = a.size() > 0 ? juce::jlimit (120, 2400, (int) a[0]) : getHeight();
+        // The height drawn at the window's width, and the width the panel was planned at, in units
+        // (decision 143): 0, or nothing from a page before it, for a panel with no size.
+        int h = a.size() > 0 ? juce::jlimit (120, 2400, (int) a[0]) : getHeight();
+        const int canvas = a.size() > 3 ? (int) a[3] : 0;
+        int w = width;
+        if (canvas >= 480 && canvas <= 1600 && getWidth() > 0)
+        {
+            // A unit is a pixel, unless the screen is too small for the panel: then the whole panel
+            // is drawn smaller, as it is in 720 pixels today. The page lays out in units, so its
+            // height at another width is in proportion, and it tells the height again once drawn.
+            const double naturalH = h * (double) canvas / getWidth();
+            const auto& displays = juce::Desktop::getInstance().getDisplays();
+            const auto* display = isShowing() ? displays.getDisplayForRect (getScreenBounds()) : nullptr;
+            if (display == nullptr)
+                display = displays.getPrimaryDisplay();
+            double scale = 1.0;
+            if (display != nullptr)
+            {
+                const auto area = display->userArea;   // less the menu bar and the Dock
+                scale = juce::jmin (1.0, (area.getWidth() - screenMarginX) / (double) canvas,
+                                    (area.getHeight() - screenMarginY) / naturalH);
+            }
+            w = juce::jmax (480, juce::roundToInt (canvas * scale));
+            h = juce::jlimit (120, 2400, juce::roundToInt (naturalH * w / canvas));
+        }
         const auto error = a.size() > 2 ? a[2].toString() : juce::String();
         if (! reported || error.isNotEmpty())
         {
@@ -620,10 +778,10 @@ private:
             const auto host = juce::File::getSpecialLocation (juce::File::hostApplicationPath).getFileName();
             log (pluginName + " in " + host + ": drawn " + juce::String (juce::Time::getMillisecondCounterHiRes() - opened, 0)
                  + " ms after the editor opened (page clock " + juce::String ((double) a[1], 0) + " ms), "
-                 + juce::String (width) + " x " + juce::String (h) + (error.isNotEmpty() ? ", error: " + error : juce::String()));
+                 + juce::String (w) + " x " + juce::String (h) + (canvas > 0 ? " (planned " + juce::String (canvas) + " wide)" : juce::String()) + (error.isNotEmpty() ? ", error: " + error : juce::String()));
         }
-        if (h != getHeight())
-            setSize (width, h);
+        if (w != getWidth() || h != getHeight())
+            setSize (w, h);
     }
 
     static void log (const juce::String& line)

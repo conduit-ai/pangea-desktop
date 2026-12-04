@@ -10,11 +10,14 @@
 // the notes safety net, host tempo, a MIDI tool's MIDI out. HybridShell.cpp does it for one version
 // compiled in; this does it for whichever version is loaded.
 //
-// The DAW sees a fixed bank of 128 parameters. Each control of the loaded version takes a slot by
-// its id and gives it its name, range and units; a control keeps its slot across versions, so
-// automation follows it. After the bank comes one more parameter, Pangea's own bypass
-// (PangeaBypass.h; decision 75): it is no slot, so no project can take it, rename it or reset it,
-// and it is acted on here in process() with the same 30 ms fade a built plugin has. The editor
+// The DAW sees a fixed bank of 256 parameters (decision 175; 128 before it). Each control of the
+// loaded version takes a slot by its id and gives it its name, range and units; a control keeps its
+// slot across versions, so automation follows it. After the first 128 slots comes one more parameter,
+// Pangea's own bypass (PangeaBypass.h; decision 75): it is no slot, so no project can take it, rename
+// it or reset it, and it is acted on here in process() with the same 30 ms fade a built plugin has.
+// Slots 129 to 256 come after the bypass, with a version hint above its, so an Audio Unit lists the
+// first 128 and the bypass where they were before and a session made before decision 175 keeps its
+// automation. The editor
 // shows the member's plugins (library.json, which the desktop app writes) and, once one is loaded,
 // the panel its creator designed (pangea::Editor, as in a plugin).
 //
@@ -65,7 +68,9 @@ namespace pangea::host
 
 enum class HostKind { effect = 0, instrument = 1, midiFx = 2 };
 
-constexpr int kSlots = 128;
+constexpr int kSlots = 256;
+/** The bank before decision 175: these slots come first, then the bypass, then the rest. */
+constexpr int kFirstSlots = 128;
 constexpr int kMaxFaustChannels = 8;
 constexpr int kMaxSlice = 4096;          // mydsp_poly mixes through a fixed 4096-frame buffer
 constexpr double kFadeSeconds = 0.03;    // the crossfade from one version to the next
@@ -606,7 +611,8 @@ inline std::unique_ptr<Instance> makeInstance (const juce::File& dir, const Mani
     {
         inst->sidechainInputs = sidechainInputsOf (inst->meta.sidechainChannels(), inst->numInputs);
     }
-    inst->polyphonic = instrumentHost && inst->kind == "instrument" && inst->numVoices > 1 && inst->collector.hasVoiceControls();
+    // One voice is a mono synth played from the keys (decision 173), not a program that ignores them.
+    inst->polyphonic = instrumentHost && inst->kind == "instrument" && inst->numVoices >= 1 && inst->collector.hasVoiceControls();
 
     // An instrument's effect section, the stage its voices share (decision 73): its controls join
     // the voice's, as the site stores them, and what it gives is what the version gives.
@@ -713,7 +719,7 @@ inline std::unique_ptr<Instance> makeInstance (const juce::File& dir, const Mani
     return inst;
 }
 
-// ---- One of the 128 parameters the DAW sees ------------------------------------------------------
+// ---- One of the 256 parameters the DAW sees ------------------------------------------------------
 
 class SlotParameter : public juce::RangedAudioParameter
 {
@@ -731,7 +737,8 @@ public:
     };
 
     explicit SlotParameter (int slotIndex)
-        : RangedAudioParameter (juce::ParameterID { "p" + juce::String (slotIndex + 1).paddedLeft ('0', 3), 1 }, unusedName (slotIndex)),
+        : RangedAudioParameter (juce::ParameterID { "p" + juce::String (slotIndex + 1).paddedLeft ('0', 3), versionHintFor (slotIndex) },
+                                unusedName (slotIndex)),
           index (slotIndex)
     {
         spec.name = unusedName (slotIndex);
@@ -739,6 +746,9 @@ public:
     }
 
     static juce::String unusedName (int i) { return "Slot " + juce::String (i + 1); }
+    /** 1 for the first 128 slots; above the bypass's for slots 129 to 256, which an Audio Unit
+        then lists after it (decision 175). */
+    static int versionHintFor (int i) { return i < kFirstSlots ? 1 : pangea::bypass::versionHint + 1; }
 
     // The audio thread reads only this.
     float getValue() const override { return value.load (std::memory_order_relaxed); }
@@ -886,24 +896,30 @@ public:
     explicit Processor (HostKind k)
         : AudioProcessor (busesFor (k)), hostKind (k)
     {
-        for (int i = 0; i < kSlots; ++i)
+        const auto addSlot = [this] (int i)
         {
             auto* p = new SlotParameter (i);
             slots[(size_t) i] = p;
             addParameter (p);
-        }
+        };
+        for (int i = 0; i < kFirstSlots; ++i)
+            addSlot (i);
         // Pangea's own bypass, the same parameter every built plugin has (PangeaBypass.h; decision
-        // 75). It comes after the slots and is not one of them: slots are given out among the 128
-        // only, so no project can take it, rename it or reset it, and its automation holds
-        // through every version and every plugin opened here. Its hint is above the slots', so in
-        // an Audio Unit's list it is last and the slots keep their places.
+        // 75). It comes after the first 128 slots and is not one of them: no project can take it,
+        // rename it or reset it, and its automation holds through every version and every plugin
+        // opened here. Its hint is above the first slots', so in an Audio Unit's list it is 129th.
         bypassParam = new juce::AudioParameterBool (juce::ParameterID { pangea::bypass::parameterId, pangea::bypass::versionHint },
                                                     pangea::bypass::parameterName, false);
         addParameter (bypassParam);
+        // Slots 129 to 256 (decision 175), after the bypass in every host's list, so the first 128
+        // and the bypass keep the places a session made before them knows.
+        for (int i = kFirstSlots; i < kSlots; ++i)
+            addSlot (i);
         fadeMidi.ensureSize (8192);
         midiOut.ensureSize (8192);
         library = readLibrary (hostDir());
         jassert (hostKind != HostKind::effect || getBusCount (true) == 2);
+        hostLevels.setMeasuresInput (hostKind == HostKind::effect);
         status = library.found ? juce::String() : juce::String ("Open the Pangea app and sign in to see your plugins here.");
         startTimerHz (5);
     }
@@ -921,6 +937,7 @@ public:
     void prepareToPlay (double rate, int blockSize) override
     {
         sampleRate.store (rate);
+        hostSpectrum.prepare (rate);
         maxBlock.store (blockSize);
         fadeScratch.setSize (2, juce::jmax (16, blockSize));
         // The bypass: the length of its fade at this rate, and room for an effect's input.
@@ -976,6 +993,10 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return pluginName (hostKind); }
+    /** Its own input and output levels (decision 146), for the web panel's added meters. */
+    const pangea::HostLevels& getHostLevels() const noexcept { return hostLevels; }
+    /** Its output for the spectrum behind a curve (decision 163): the editor asks for it and reads it. */
+    pangea::HostSpectrum& getHostSpectrum() noexcept { return hostSpectrum; }
     bool acceptsMidi() const override { return hostKind != HostKind::effect; }
     bool producesMidi() const override { return hostKind != HostKind::effect; }
     bool isMidiEffect() const override { return hostKind == HostKind::midiFx; }
@@ -1256,7 +1277,7 @@ private:
                         it = (it->second == k) ? map.erase (it) : std::next (it);
                 }
             if (s < 0)
-                continue;   // more than 128 controls: the rest are shown but not automatable
+                continue;   // more than 256 controls: the site refuses such a version (decision 175)
             map[wants[i].key] = s;
             reserved.insert (s);
             taken.insert (slotOf[i] = s);
@@ -1527,6 +1548,11 @@ private:
             held.fill (0);
         }
 
+        // What came into an effect, for an Input level a person added to the panel (decision 146).
+        if (hostKind == HostKind::effect)
+            hostLevels.captureIn (buffer.getArrayOfReadPointers(),
+                                  juce::jmin (buffer.getNumChannels(), getMainBusNumInputChannels()), n);
+
         const juce::SpinLock::ScopedTryLockType lock (swapLock);
         if (! lock.isLocked() || current == nullptr)
         {
@@ -1641,6 +1667,10 @@ private:
             for (int ch = 0; ch < outs; ++ch)
                 pangea::bypass::blend (ramp, buffer.getWritePointer (ch),
                                        hostKind == HostKind::effect && ch < dryScratch.getNumChannels() ? dryScratch.getReadPointer (ch) : nullptr, n);
+        // What goes out, as the host hears it, for an Output level (decision 146).
+        hostLevels.captureOut (buffer.getArrayOfReadPointers(), outs, n);
+        // The same, for the spectrum a page asked for (decision 163): nothing is copied until one asks.
+        hostSpectrum.capture (buffer.getArrayOfReadPointers(), outs, n);
     }
 
     // The notes the host holds, for a version that comes in while they are down. `newNotes` is false
@@ -2063,6 +2093,10 @@ private:
     pangea::bypass::Fader bypassFader;
     juce::AudioBuffer<float> dryScratch;
     bool bypassEnded = false;
+    // Its own input and output levels, for the meters a person adds to a web panel (decision 146).
+    pangea::HostLevels hostLevels;
+    // Its output, for the spectrum a web panel draws behind an EQ's or a filter's curve (decision 163).
+    pangea::HostSpectrum hostSpectrum;
 
     Library library;
     juce::Time libraryModified;
@@ -2646,7 +2680,8 @@ private:
                 auto webEditor = std::make_unique<pangea::WebEditor> (proc, source, inst->collector.controls, inst->name,
                                                                       inst->uiJson.getData(), inst->uiJson.getSize(),
                                                                       inst->logic, &inst->display, inst->credit, &inst->meters,
-                                                                      inst->isMidiTool() ? &inst->heard : nullptr);
+                                                                      inst->isMidiTool() ? &inst->heard : nullptr,
+                                                                      &proc.getHostLevels(), &proc.getHostSpectrum());
                 webEditor->setResizable (false, false);
                 webEditor->addComponentListener (this);
                 panelW = webEditor->getWidth();

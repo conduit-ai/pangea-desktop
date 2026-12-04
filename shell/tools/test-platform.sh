@@ -1,8 +1,8 @@
 #!/bin/bash
 # Compiles and runs tools/test-platform.cpp: the note safety net (platform/PangeaNotes.h), the
 # display hints of logic controls (platform/PangeaLogicMeta.h), the bypass's fader
-# (platform/PangeaBypass.h) and the sidechain's feed (platform/PangeaSidechain.h), with a bare
-# clang++ and no JUCE.
+# (platform/PangeaBypass.h), the sidechain's feed (platform/PangeaSidechain.h) and the output's
+# spectrum (platform/PangeaSpectrum.h), with a bare clang++ and no JUCE.
 #
 #   shell/tools/test-platform.sh
 set -euo pipefail

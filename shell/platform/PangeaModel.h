@@ -48,6 +48,8 @@ struct Control
     bool fractionDriven = false; // [pangea:beatfrac]: that position's fraction of a beat, exact (decision 124)
     int order = -1;             // [n] ordering prefix, if any
     int playhead = -1;          // [playhead:N], 0 to 7: the display slot that lights this step (decision 89), or -1
+    juce::String tempo;         // [tempo:name]: one of a tempo group's Sync, note values and free time, drawn as one control (decision 141)
+    juce::String active;        // [active:Name=v]: the control is greyed out unless that switch or menu has one of these values (decision 141)
 
     /** Set by the host before every block: never a plugin parameter, never drawn. */
     bool hostDriven() const { return tempoDriven || playDriven || beatDriven || fractionDriven; }
@@ -301,6 +303,10 @@ private:
         c.order = orderFrom (m);
         if (m.count ("playhead"))
             c.playhead = playheadSlot (m["playhead"]);
+        if (m.count ("tempo"))
+            c.tempo = juce::String::fromUTF8 (m["tempo"].c_str());
+        if (m.count ("active"))
+            c.active = juce::String::fromUTF8 (m["active"].c_str());
         for (const char* suffix : { "/freq", "/key", "/gain", "/vel", "/velocity", "/gate" })
             if (fullPath.endsWith (suffix))
                 c.voiceDriven = true;

@@ -85,11 +85,44 @@ const shorten = (label, section, unit) => {
 // offers the same table (src/lib/ui/arrangement.ts; a test holds the two together).
 export const DRAWN_AS = {
   continuous: ["knob", "fader", "fader_h"],
-  stepped: ["knob", "number_box"],
-  choice: ["dropdown", "segmented", "stepped_rotary"],
-  toggle: ["toggle", "rocker", "lit_button", "segmented"],
-  momentary: ["lit_button"],
+  stepped: ["knob", "number_box", "fader", "fader_h"],
+  choice: ["dropdown", "segmented", "stepped_rotary", "three_way", "slide_switch", "button_column"],
+  toggle: ["toggle", "rocker", "lit_button", "segmented", "slide_switch"],
+  momentary: ["lit_button", "segmented", "push_button", "spring_switch", "pad"],
 };
+
+// How many choices each of decision 155's choice components draws (CHOICES_FOR in
+// src/lib/ui/arrangement.ts; pangea.js keeps the same rule, canDraw).
+export const CHOICES_FOR = { three_way: [3, 3], slide_switch: [2, 3], button_column: [2, 8] };
+
+// A menu of two choices that read off then on ('Off':0;'On':1) is a switch written as a menu, and
+// may be drawn as a lit button too (decision 148): on 28 November 2026 an owner asked Shardloop's
+// sixteen Off/On steps to be "a button which, when pressed, is illuminated". The writer made them
+// checkboxes, which Faust always starts off, so his pattern was lost and the panel, carrying
+// "segmented", drew the same Off | On pairs. A lit button for the menu keeps the code and its
+// pattern. The site's editor and planner use the same rule (src/lib/ui/arrangement.ts; a test
+// holds the two together).
+const OFF_WORDS = ["off", "no", "0", "false"];
+const ON_WORDS = ["on", "yes", "1", "true"];
+const plainWord = (c) => String(c).trim().toLowerCase();
+/** Whether a parameter is a choice of exactly two, off then on. */
+export function offOnChoice(p) {
+  return (
+    !!p && p.kind === "choice" && Array.isArray(p.choices) && p.choices.length === 2 &&
+    OFF_WORDS.includes(plainWord(p.choices[0])) && ON_WORDS.includes(plainWord(p.choices[1]))
+  );
+}
+/** What a parameter may be drawn as: its kind's components, and a lit button for an off and on menu. */
+export function drawableAs(p) {
+  const n = p.kind === "choice" && Array.isArray(p.choices) ? p.choices.length : 0;
+  const list = (DRAWN_AS[p.kind] || []).filter((as) => {
+    const range = p.kind === "choice" ? CHOICES_FOR[as] : undefined;
+    return !range || (n >= range[0] && n <= range[1]);
+  });
+  if (offOnChoice(p)) return [...list, "lit_button"];
+  // The low control of a range pair may be a range slider (decision 160).
+  return p.pair ? [...list, "range_slider"] : list;
+}
 
 /**
  * The library's layout families an arrangement or a look may name: the three the preset looks use
@@ -97,7 +130,7 @@ export const DRAWN_AS = {
  * in src/lib/ui/schema.ts; a test holds the two together).
  */
 //
-// side_columns, the seventh, is the Felt look's for a MIDI tool (docs/felt-look.md): a column at each
+// side_columns, the seventh, is every MIDI tool's, in Felt or any look (docs/felt-look.md; decision 162): a column at each
 // side for the sections whose names say left or right, the stage and the rest in the middle. The panel
 // planner is never offered it (PLANNED_FAMILIES in src/lib/ui/schema.ts).
 export const PANEL_FAMILIES = ["hardware_unit", "flat_panel", "hero_knob", "display_first", "poster", "synth_page", "side_columns"];
@@ -110,7 +143,7 @@ export const PANEL_FAMILIES = ["hardware_unit", "flat_panel", "hero_knob", "disp
  */
 export const LOOK_CHOICES = {
   layout: PANEL_FAMILIES,
-  material: ["matte", "brushed_metal", "painted_metal", "bakelite", "wood", "paper", "felt"],
+  material: ["dark_glass", "bold_flat", "matte", "brushed_metal", "painted_metal", "bakelite", "wood", "paper", "felt", "pangea"],
   variant: ["light", "dark"],
   knob_style: ["flat_ring", "metal_cap", "bakelite_cap", "chicken_head", "hero", "felt_ring"],
   fader_style: ["flat_line", "channel_strip"],
@@ -127,6 +160,8 @@ export const LOOK_FONTS = [
   "display_1", "display_2", "display_3", "display_4",
   // Jost, the Felt look's font (docs/felt-look.md), in no group: no direction draws it.
   "jost",
+  // The Pangea theme's pair (decision 144), in no group: no direction draws it.
+  "pangea",
 ];
 export const LOOK_DETAILS = ["screws", "wear", "grain", "seams", "glow"];
 const LOOK_DEFAULTS = {
@@ -190,6 +225,167 @@ export const PRESET_LOOKS = {
  * control's kind, its role and the room the layout has (sizeForRole, componentFor).
  */
 export const CONTROL_ROLES = ["hero", "main", "other"];
+
+/**
+ * The hero panel model (decision 156), which an arrangement marks with `model: "hero"`: one hero
+ * object (the pattern, a display, or a hero knob), three main controls drawn large, every other
+ * control small, and the section flagged `drawer` (More) drawn closed at the foot of the panel,
+ * out of the flow. Only an arrangement with the marker is sized and drawn by it, so no panel
+ * stored before it changes.
+ */
+export const HERO_MODEL = "hero";
+/**
+ * The panel shapes (decision 164), which an arrangement marks with `model: "shapes"`: a hero and
+ * main controls only where the plugin has them. As under the hero model the More section is the
+ * drawer and every control is sized by its role, but a panel with no main controls draws every
+ * control the same size (medium), and the fit makes controls smaller, then merges small sections,
+ * before it moves any section into More (fitShapesPanel).
+ */
+export const SHAPES_MODEL = "shapes";
+/** The models a planned arrangement may carry: both draw the More drawer and size by role. */
+export const PANEL_MODELS = [HERO_MODEL, SHAPES_MODEL];
+export const isPanelModel = (model) => PANEL_MODELS.includes(model);
+
+/**
+ * Each handle's name on a curve (decision 166), by its band's type in the handles' order: a cut
+ * HP or LP, a shelf LS or HS (a second of a kind numbered, HP2), and the bells 1, 2, 3 in order,
+ * or, for a bell in a unit's column (`units`, the column's name by handle), that column's name
+ * (decision 167); before it a handle was its place in the list, so a high-pass listed last was "6".
+ */
+export function bandLabels(types, units) {
+  const named = { hp: "HP", lp: "LP", ls: "LS", hs: "HS" };
+  const seen = {};
+  let bells = 0;
+  const first = types.map((t, i) => {
+    if (named[t]) {
+      seen[t] = (seen[t] || 0) + 1;
+      return seen[t] > 1 ? named[t] + seen[t] : named[t];
+    }
+    bells += 1;
+    // A bell in a unit's column takes its column's name (decision 167): its number ("Bell 2" is 2)
+    // or its initials ("Low Mid" is LM), so the curve reads as the columns do.
+    const unit = units && units[i];
+    if (unit) {
+      const words = String(unit).trim().split(/[\s_-]+/).filter(Boolean);
+      const last = words[words.length - 1] || "";
+      if (/^\d+$/.test(last)) return last;
+      const initials = words.map((w) => w[0].toUpperCase()).join("").slice(0, 3);
+      if (initials) return initials;
+    }
+    return String(bells);
+  });
+  // Two the same would read as one band: each then takes its place among the bells.
+  let n = 0;
+  return first.map((label, i) => {
+    if (named[types[i]]) return label;
+    n += 1;
+    return first.filter((x) => x === label).length > 1 ? String(n) : label;
+  });
+}
+
+/**
+ * The colour of unit `i` of `n` (decision 165): the accent's hue turned by an even step for each
+ * unit, the first the accent's own, at the accent's saturation and a lightness that reads on a
+ * dark or a light panel (45 to 68 per cent).
+ */
+
+export function unitColour(accent, i, n) {
+  const v = String(accent || "#4fd1c5").replace("#", "");
+  const full = v.length === 3 ? v.split("").map((c) => c + c).join("") : v.padEnd(6, "0").slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(full.substr(k, 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let hue = 0;
+  if (d) hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  hue = (hue * 60 + 360) % 360;
+  const light = (max + min) / 2;
+  const sat = d ? d / (1 - Math.abs(2 * light - 1)) : 0;
+  const H = (hue + (360 * i) / Math.max(1, n)) % 360;
+  const S = Math.max(0.55, Math.min(0.9, sat || 0.7));
+  const L = Math.max(0.45, Math.min(0.68, light));
+  const c = (1 - Math.abs(2 * L - 1)) * S, x = c * (1 - Math.abs(((H / 60) % 2) - 1)), m = L - c / 2;
+  const [R, G, B] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x];
+  const hex = (t) => Math.round((t + m) * 255).toString(16).padStart(2, "0");
+  return `#${hex(R)}${hex(G)}${hex(B)}`;
+}
+/** The name the model gives the drawer's section (src/lib/ui/panel-plan.ts has the same). */
+export const MORE_NAME = "More";
+/** Past this many main controls the model draws them medium, not large. */
+export const MODEL_MAINS_LARGE = 4;
+/**
+ * A control's size under a model: the main controls large (medium past MODEL_MAINS_LARGE of
+ * them), the hero one size up from them, and every other control small; under the panel shapes
+ * (decision 164) a panel with no main controls draws every other control medium, all one size.
+ */
+export function modelSizeForRole(role, mains, shapes) {
+  const main = mains > MODEL_MAINS_LARGE ? "m" : "l";
+  if (role === "hero") return SIZE_UP[main];
+  if (role === "main") return main;
+  return shapes && mains === 0 ? "m" : "s";
+}
+
+/** A pattern has at least this many steps, and at most PATTERN_MOST (the library draws 16 to a row). */
+export const PATTERN_LEAST = 4;
+export const PATTERN_MOST = 64;
+/** The most rows a pattern holds, one button of its voice selector each (decision 169; src/lib/ui/schema.ts). */
+export const PATTERN_ROWS_MOST = 16;
+/** Every step key a stored pattern draws: each row's, or its one row (decision 169; patternKeys in src/lib/ui/schema.ts). */
+export function patternStepKeys(pattern) {
+  if (!pattern || typeof pattern !== "object") return [];
+  if (Array.isArray(pattern.rows) && pattern.rows.length > 0)
+    return pattern.rows.flatMap((row) => (row && Array.isArray(row.controls) ? row.controls : []));
+  if (!Array.isArray(pattern.controls)) return [];
+  // A note pattern's rests and ties are drawn by the pattern too (decision 174).
+  const side = (keys) => (Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : []);
+  return pattern.notes === true ? pattern.controls.concat(side(pattern.rests), side(pattern.ties)) : pattern.controls;
+}
+
+/**
+ * A note step (decision 174): a step control marked [unit:note], whose value is a note in
+ * semitones from the key held (0 reads C). It counts as stepped however wide its range, so a
+ * sequencer two octaves and more wide still moves in whole semitones.
+ */
+export const isNoteUnit = (unit) => typeof unit === "string" && unit.trim().toLowerCase() === "note";
+/** The most steps a note pattern draws (decision 174, an owner, 1 Dec 2026: one row of 16). */
+export const NOTE_PATTERN_MOST = 16;
+/** The words that name a note pattern's rest row and its tie row, in a label or a group. */
+const REST_WORDS = /\brests?\b/i;
+const TIE_WORDS = /\b(?:ties?|legato|slides?)\b/i;
+/** Whether a control is an on/off: a switch, or a menu of two (Off and On, rule 5). */
+const isOnOff = (p) => !!p && (p.kind === "toggle" || (p.kind === "choice" && Array.isArray(p.choices) && p.choices.length === 2));
+
+/**
+ * The note pattern the code gives (decision 174), or null: a row of 4 to 16 note steps lit by
+ * one step light (one group, one [playhead:N] slot), and with it, where the code has them, a row
+ * of rest switches and a row of tie switches as long, lit by the same slot, each named for what
+ * it is (a label or a group with Rest, or with Tie, Legato or Slide). The rows are as the page
+ * counts them (stepRowOf), each in step order; `shown` are the ids the panel draws.
+ */
+export function notePatternOf(params, stepRowOf, playheads, shown) {
+  const rows = new Map();
+  for (const p of params) {
+    const key = stepRowOf[p.id];
+    if (key == null || !shown.has(p.id)) continue;
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(p);
+  }
+  for (const row of rows.values()) row.sort((a, b) => playheads[a.id].position - playheads[b.id].position);
+  const named = (key, row, words) => words.test(row[0].label) || words.test(key.slice(0, key.lastIndexOf("|")));
+  for (const [key, row] of rows) {
+    if (row.length < PATTERN_LEAST || row.length > NOTE_PATTERN_MOST) continue;
+    if (!row.every((p) => p.kind === "stepped" && isNoteUnit(p.unit))) continue;
+    const slot = key.slice(key.lastIndexOf("|"));
+    const beside = (words) => {
+      for (const [other, list] of rows) {
+        if (other === key || !other.endsWith(slot) || list.length !== row.length) continue;
+        if (list.every(isOnOff) && named(other, list, words)) return list.map((p) => p.id);
+      }
+      return null;
+    };
+    const rests = beside(REST_WORDS), ties = beside(TIE_WORDS);
+    return { controls: row.map((p) => p.id), notes: true, ...(rests ? { rests } : {}), ...(ties ? { ties } : {}) };
+  }
+  return null;
+}
 
 /**
  * The size the library gives every control of a family by how many there are (AUTO in pangea.js,
@@ -261,8 +457,11 @@ const libraryChoice = (count, switchStyle, selectorStyle) =>
  * componentFor keeps), and "layout" for a rotary under a stage (hero_knob, display_first), which
  * has no room for its names. Anything else the kind takes is drawn; the fit guards the room.
  */
+/** The longest choice name each of decision 155's choice components takes from the planner, in letters. */
+const NAME_MOST = { three_way: 10, slide_switch: 6, button_column: 14 };
+
 export function plannedComponent(p, wanted, family) {
-  if (!(DRAWN_AS[p.kind] || []).includes(wanted)) return { why: "kind" };
+  if (!drawableAs(p).includes(wanted)) return { why: "kind" };
   if (p.kind === "choice") {
     const n = p.choices.length;
     const longest = Math.max(0, ...p.choices.map((c) => String(c).length));
@@ -271,6 +470,8 @@ export function plannedComponent(p, wanted, family) {
       if (STAGE_FAMILIES.includes(family)) return { why: "layout" };
       if (n < 2 || n > ROTARY_MOST || longest > ROTARY_NAME_MOST) return { why: "names" };
     }
+    // Decision 155: names that fit beside a three-way switch, under a slide switch, in a button column.
+    if (NAME_MOST[wanted] && longest > NAME_MOST[wanted]) return { why: "names" };
   }
   return { as: wanted };
 }
@@ -340,18 +541,78 @@ export function uniqueLabels(shown, sectionOf, ownLabel) {
 /**
  * The display of an arrangement (decision 97), bound to the shown controls by key, as the library's
  * spec takes it (by id), or null when it is missing or bound to a control that is not shown. xy_pad
- * is always null: Pangea draws no XY pad since 17 Nov 2026. A display is a filter response with one handle per band or an envelope; it
- * never shows a spectrum, since no sound reaches the panel (decision 76).
+ * is always null: Pangea draws no XY pad since 17 Nov 2026. A display is a filter response with one handle per band or an envelope. The
+ * library's own made-up spectrum is never asked for (`spectrum: false`, decision 76); the sound's real one is drawn behind a filter
+ * response by spectrumDriver, from what the host sends (decision 163).
  */
 export function partsOf(parts, byKey, shownIds) {
-  const out = { display: null, xy_pad: null };
+  const out = { display: null, xy_pad: null, pattern: null, trace: null };
   if (!parts || typeof parts !== "object") return out;
+  // A trace as the hero (decision 137): the trace meter named by its label, resolved against the
+  // code's meters when the panel is built (buildPanel), since meters are not controls.
+  const tr = parts.trace;
+  if (tr && typeof tr === "object" && typeof tr.label === "string" && tr.label.trim())
+    out.trace = { label: tr.label.trim().slice(0, 40) };
   const id = (key, continuousOnly) => {
     const p = typeof key === "string" ? byKey[key] : null;
     if (!p || !shownIds.has(p.id)) return null;
     if (continuousOnly && p.kind !== "continuous") return null;
     return p.id;
   };
+  // The pattern (the first hero object, 25 Nov 2026): a row of step controls drawn as one grid
+  // of bars, each bar one control, in the order given. A step is continuous or stepped: a switch
+  // or a choice cannot be a bar. Fewer than PATTERN_LEAST steps, or more than PATTERN_MOST, is no
+  // pattern, and a control named twice counts once.
+  const pat = parts.pattern;
+  const seen = new Set();
+  const stepIds = (keys) => {
+    const controls = [];
+    for (const key of keys.slice(0, PATTERN_MOST)) {
+      const p = typeof key === "string" ? byKey[key] : null;
+      if (!p || !shownIds.has(p.id) || seen.has(p.id)) continue;
+      if (p.kind !== "continuous" && p.kind !== "stepped") continue;
+      seen.add(p.id);
+      controls.push(p.id);
+    }
+    return controls;
+  };
+  // A pattern of several rows (decision 169): each row a voice, its button named by the row's
+  // label; a row with too few steps drawn is left out, and two rows or more make the selector.
+  const rows = [];
+  if (pat && typeof pat === "object" && Array.isArray(pat.rows)) {
+    for (const row of pat.rows.slice(0, PATTERN_ROWS_MOST)) {
+      if (!row || typeof row !== "object" || !Array.isArray(row.controls)) continue;
+      const controls = stepIds(row.controls);
+      if (controls.length < PATTERN_LEAST) continue;
+      const label = typeof row.label === "string" && row.label.trim() ? row.label.trim().slice(0, 20) : "Row " + (rows.length + 1);
+      rows.push({ label, controls });
+    }
+  }
+  if (rows.length >= 2) {
+    out.pattern = { controls: rows[0].controls, rows };
+    if (typeof pat.label === "string" && pat.label.trim()) out.pattern.label = pat.label.trim().slice(0, 20);
+  } else if (pat && typeof pat === "object" && Array.isArray(pat.controls)) {
+    seen.clear();
+    const controls = stepIds(pat.controls);
+    if (controls.length >= PATTERN_LEAST) {
+      out.pattern = { controls };
+      if (typeof pat.label === "string" && pat.label.trim()) out.pattern.label = pat.label.trim().slice(0, 20);
+      // A note pattern (decision 174): note steps only, at most 16, each with its rest and its tie
+      // switch where the arrangement names them, in step order; a list that does not match is left out.
+      if (pat.notes === true && controls.length <= NOTE_PATTERN_MOST && controls.every((cid) => Object.values(byKey).some((q) => q && q.id === cid && q.kind === "stepped" && isNoteUnit(q.unit)))) {
+        out.pattern.notes = true;
+        const side = (keys) => {
+          if (!Array.isArray(keys) || keys.length !== controls.length) return null;
+          const ids = keys.map((key) => (typeof key === "string" && byKey[key] && shownIds.has(byKey[key].id) && isOnOff(byKey[key]) ? byKey[key].id : null));
+          return ids.every((x) => x !== null && !seen.has(x)) && new Set(ids).size === ids.length ? ids : null;
+        };
+        const rests = side(pat.rests);
+        if (rests) { out.pattern.rests = rests; rests.forEach((x) => seen.add(x)); }
+        const ties = side(pat.ties);
+        if (ties) out.pattern.ties = ties;
+      }
+    }
+  }
   const d = parts.display;
   if (d && typeof d === "object" && d.type === "filter_response" && Array.isArray(d.handles)) {
     const seen = new Set();
@@ -382,8 +643,17 @@ export function partsOf(parts, byKey, shownIds) {
       if (typeof d.label === "string" && d.label.trim()) out.display.label = d.label.trim().slice(0, 20);
     }
   }
-  // No XY pad, even one an older plan stored: Pangea took it out (17 Nov 2026), because a
-  // pad drawn here moved on one axis only.
+  // The XY pad, back for every plugin (decision 160), from `xy`: two different continuous controls,
+  // each written only when its own axis moves (decision 110). Never one stored before 17 Nov 2026 in
+  // `xy_pad`, when a pad drawn here moved on one axis only.
+  const xy = parts.xy;
+  if (xy && typeof xy === "object") {
+    const x = id(xy.x, true), y = id(xy.y, true);
+    if (x && y && x !== y) {
+      out.xy_pad = { x, y };
+      if (typeof xy.label === "string" && xy.label.trim()) out.xy_pad.label = xy.label.trim().slice(0, 20);
+    }
+  }
   return out;
 }
 
@@ -403,6 +673,20 @@ export function partsOf(parts, byKey, shownIds) {
  * always has.
  */
 export const PAGE_ROWS = 80;
+
+/**
+ * The sizes a panel planner may give a panel (decision 143), and each one's canvas: its width in
+ * the library's units, which at one unit a pixel is the plugin window's width. Standard is the
+ * library's own 900. Compact and wide are 36 columns (288 units) either side of it, so that every
+ * layout keeps whole columns of 8 units. A larger canvas is more room, not larger controls: a unit
+ * stays the same size. A panel with no size is drawn as before: a canvas of 900 at whatever width
+ * its window has (720 in a plugin).
+ */
+export const PANEL_SIZES = ["compact", "standard", "wide"];
+export const CANVAS = { compact: 612, standard: 900, wide: 1188 };
+/** The size an arrangement names, or null. */
+export const panelSizeOf = (arranged) =>
+  arranged && typeof arranged === "object" && PANEL_SIZES.includes(arranged.size) ? arranged.size : null;
 
 /** A control's key, as src/lib/ui/keys.ts makes it: the groups below the root, then the label. */
 export const keyOf = (c) => [...c.groups.slice(1), c.label].join("/");
@@ -432,7 +716,7 @@ export const bypassOf = (data) => {
  * ladder: at its medium and large sizes it draws a second column that is the first times 0.93,
  * which is no channel of the plugin's.
  */
-export const METER_FACES = { vu: "vu_needle", gr: "gain_reduction", level: "flat_bar" };
+export const METER_FACES = { vu: "vu_needle", gr: "gain_reduction", level: "flat_bar", trace: "trace" };
 
 /**
  * The meters the host sent, as far as they are well formed: each `{ id, label, groups, min, max,
@@ -627,6 +911,7 @@ export function pairMeters(sent) {
       unit: typeof m.unit === "string" ? m.unit : "",
       groups,
       label: stereo ? side.stem || (groups.length ? groups[groups.length - 1] : "Level") : meterWords(m),
+      key: typeof m.key === "string" ? m.key : null,
     });
   });
   return out;
@@ -835,6 +1120,189 @@ export function sideColumns(shown, byId, controls, arrange) {
   return { sections, xy, generate, numbered, menus, chord };
 }
 
+/**
+ * Tempo groups (decision 141). A synced time or rate is three controls in the code: a check box
+ * that syncs it, a menu of note values and the free time or rate. Marked with the same
+ * [tempo:name], the three are drawn as one control, the library's tempo_sync: its Sync button
+ * switches it between the menu's note values and the free value's own range, so the panel never
+ * holds a knob and a menu for one time. Each still sets its own parameter, so a host automates
+ * all three. Answers `{ groups, problems }`: each group `{ key, sync, division, free }` by id,
+ * and a problem in words for a mark that does not make one (the writer's checks send it back).
+ * `controls` are the page's controls (kind checkBox, button, slider or numEntry; style).
+ */
+// ---------- range pairs (decision 160) ----------
+// Two continuous controls in one section, of one range and unit, named alike but for a low word and
+// the high word that answers it ("Low Cut" and "High Cut"), may be drawn as one range slider. The
+// site has the same rule (src/lib/ui/ranges.ts; a test holds the two together).
+export const RANGE_WORDS = { low: "high", lo: "hi", min: "max", minimum: "maximum", start: "end", begin: "end", bottom: "top", from: "to" };
+const rangeWords = (label) => String(label).trim().split(/[\s_]+/).filter(Boolean);
+/** The pair two names make, low first, or null. */
+export function pairedNames(a, b) {
+  const x = rangeWords(a), y = rangeWords(b);
+  if (x.length !== y.length || x.length < 1) return null;
+  let at = -1;
+  for (let i = 0; i < x.length; i++) {
+    if (x[i].toLowerCase() === y[i].toLowerCase()) continue;
+    if (at >= 0) return null;
+    at = i;
+  }
+  if (at < 0) return null;
+  const p = x[at].toLowerCase(), q = y[at].toLowerCase();
+  const lowFirst = RANGE_WORDS[p] === q;
+  if (!lowFirst && RANGE_WORDS[q] !== p) return null;
+  const rest = x.filter((_, i) => i !== at).join(" ");
+  return { lowFirst, label: rest || "Range" };
+}
+const continuousControl = (c) =>
+  c.kind !== "checkBox" && c.kind !== "button" && !menuOf(c.style || "") && !(c.step >= 1 && c.max - c.min <= 24);
+/** Every range pair among the library's controls, as `{ low, high, label }` ids, each control in one at most. */
+export function rangePairs(controls) {
+  const out = [], used = new Set();
+  const shown = controls.filter(continuousControl);
+  for (let i = 0; i < shown.length; i++) {
+    const a = shown[i];
+    if (used.has(a.id)) continue;
+    for (let j = i + 1; j < shown.length; j++) {
+      const b = shown[j];
+      if (used.has(b.id)) continue;
+      if ((a.groups || []).join("/") !== (b.groups || []).join("/")) continue;
+      if (a.min !== b.min || a.max !== b.max || (a.unit || "") !== (b.unit || "")) continue;
+      const named = pairedNames(a.label, b.label);
+      if (!named) continue;
+      out.push({ low: named.lowFirst ? a.id : b.id, high: named.lowFirst ? b.id : a.id, label: named.label });
+      used.add(a.id);
+      used.add(b.id);
+      break;
+    }
+  }
+  return out;
+}
+
+export function tempoGroups(controls) {
+  const by = new Map();
+  for (const c of controls) {
+    const key = typeof c.tempo === "string" ? c.tempo.trim().toLowerCase() : "";
+    if (!key) continue;
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(c);
+  }
+  const groups = [], problems = [];
+  for (const [key, list] of by) {
+    const sync = list.filter((c) => c.kind === "checkBox");
+    const division = list.filter((c) => c.kind !== "checkBox" && c.kind !== "button" && !!menuOf(c.style || ""));
+    const free = list.filter((c) => c.kind !== "checkBox" && c.kind !== "button" && !menuOf(c.style || ""));
+    if (list.length === 3 && sync.length === 1 && division.length === 1 && free.length === 1) {
+      groups.push({ key, sync: sync[0].id, division: division[0].id, free: free[0].id });
+    } else {
+      problems.push(
+        `The controls marked [tempo:${key}] must be exactly three: a checkbox that syncs, a menu of note values and the free time or rate. They are ${list.map((c) => `"${c.label}"`).join(", ")}.`,
+      );
+    }
+  }
+  return { groups, problems };
+}
+
+/** [active:Name], [active:!Name] or [active:Name=1,2]: the switch or menu named, and the values. */
+const ACTIVE = /^\s*(!)?\s*([^=!]+?)\s*(?:=\s*(-?[\d.]+(?:\s*,\s*-?[\d.]+)*))?\s*$/;
+
+/**
+ * When a control is in use (decision 141). A control marked [active:Name] matters only while the
+ * switch Name is on, [active:!Name] only while it is off, [active:Name=1,2] only while the menu or
+ * switch Name has one of those values (the menu's own values, as its style gives them). The panel
+ * greys it out at once whenever it is not in use. Name is another control's label; one in the same
+ * section wins over one elsewhere. Answers `{ links, problems }`: links by the marked control's id,
+ * each `{ id, values }`, and a problem in words for a mark that names nothing usable.
+ */
+export function activeLinks(controls) {
+  const links = {}, problems = [];
+  const name = (s) => String(s || "").trim().toLowerCase();
+  const sameGroups = (a, b) => JSON.stringify(a.groups || []) === JSON.stringify(b.groups || []);
+  for (const c of controls) {
+    if (typeof c.active !== "string" || !c.active.trim()) continue;
+    const fail = (why) => problems.push(`"${c.label}" is marked [active:${c.active}], but ${why}.`);
+    const m = ACTIVE.exec(c.active);
+    if (!m || (m[1] && m[3] != null)) {
+      fail("it must read [active:Name], [active:!Name] or [active:Name=1,2]");
+      continue;
+    }
+    const named = controls.filter((o) => o !== c && name(o.label) === name(m[2]));
+    const own = named.filter((o) => sameGroups(o, c));
+    const target = own.length === 1 ? own[0] : named.length === 1 ? named[0] : null;
+    if (!target) {
+      fail(named.length ? `more than one control is named "${m[2]}"` : `no control is named "${m[2]}"`);
+      continue;
+    }
+    const menu = menuOf(target.style || "");
+    if (target.kind !== "checkBox" && !menu) {
+      fail(`"${target.label}" is neither a checkbox nor a menu`);
+      continue;
+    }
+    const values = m[3] != null ? m[3].split(",").map((v) => Number(v.trim())) : [m[1] ? 0 : 1];
+    const allowed = menu ? menu.map((x) => x.value) : [0, 1];
+    const unknown = values.filter((v) => !allowed.some((x) => Math.abs(x - v) < 1e-6));
+    if (unknown.length) {
+      fail(`"${target.label}" has no value ${unknown.join(" or ")}`);
+      continue;
+    }
+    links[c.id] = { id: target.id, values };
+  }
+  return { links, problems };
+}
+
+/**
+ * The meters as a person's arrangement has them (decision 146, `parts.meters`): the code's own
+ * meters (`paired`, pairMeters'), less those hidden, each in the look chosen for it, and then the
+ * meters added: the host's output and input levels, drawn only when the host says it measures them
+ * (`host`: a plugin built before decision 146 does not, and its page leaves them out rather than
+ * show them still), and a trace of one of the code's meters. An entry whose id is its source,
+ * "faust:<key>", is about that meter; any other entry adds one. Each answer is pairMeters' shape
+ * with `part`, the entry it came from, when it has one. A face that shows one channel (the VU
+ * needle, gain reduction, a trace) is given one: a pair's left, or the host's louder side.
+ */
+export const HOST_LEVEL_DB = { min: -60, max: 0 };
+export function arrangedMeters(paired, parts, host) {
+  const list = Array.isArray(parts) ? parts.filter((p) => p && typeof p.id === "string" && typeof p.source === "string") : [];
+  const can = host && typeof host === "object" ? host : {};
+  const about = (key) => list.find((p) => p.id === p.source && p.source === "faust:" + key) || null;
+  const looked = (m, p) => {
+    if (!p) return m;
+    const face = p.look && METER_LOOK_NAMES.includes(p.look) ? p.look : m.face;
+    const two = m.stereo && (face === "flat_bar" || face === "led_ladder");
+    return Object.assign({}, m, {
+      face,
+      kind: face === "trace" ? "trace" : m.kind === "trace" ? "level" : m.kind,
+      stereo: two,
+      ids: two ? m.ids : [m.mono || m.ids[0]],
+      label: p.label || m.label,
+      part: p,
+    });
+  };
+  const out = [];
+  for (const m of paired) {
+    const p = m.key ? about(m.key) : null;
+    if (p && p.hidden) continue;
+    out.push(looked(m, p));
+  }
+  for (const p of list) {
+    if (p.id === p.source || p.hidden) continue;
+    if (p.source === "out" || p.source === "in") {
+      if (can[p.source] !== true) continue;
+      const base = {
+        id: p.id, ids: ["pangea:" + p.source + ":l", "pangea:" + p.source + ":r"], mono: "pangea:" + p.source,
+        stereo: true, kind: "level", face: "flat_bar", min: HOST_LEVEL_DB.min, max: HOST_LEVEL_DB.max, unit: "dB",
+        groups: [], label: p.source === "out" ? "Out" : "In", key: null, host: p.source,
+      };
+      out.push(looked(base, Object.assign({ look: "led_ladder" }, p)));
+    } else if (p.source.startsWith("faust:")) {
+      const found = paired.find((m) => m.key && "faust:" + m.key === p.source);
+      if (!found) continue;
+      out.push(looked(Object.assign({}, found, { id: p.id }), Object.assign({ look: "trace" }, p)));
+    }
+  }
+  return out;
+}
+export const METER_LOOK_NAMES = ["vu_needle", "led_ladder", "flat_bar", "gain_reduction", "trace", "status_light"];
+
 export function buildPanel(data) {
 const params = [], sections = [], byId = {}, arrangement = {}, playheads = {}, heads = {}, stepRowOf = {};
 // The planner's preferred components (change 6), and why any was not drawn, by id.
@@ -855,7 +1323,7 @@ for (const c of data.controls) {
     // A variation number: whole numbers, typed or dragged, with no unit to show.
     p.kind = "stepped";
     arrange(c.id, { as: "number_box" });
-  } else if (c.step >= 1 && c.max - c.min <= 24) p.kind = "stepped";
+  } else if (c.step >= 1 && (c.max - c.min <= 24 || isNoteUnit(c.unit))) p.kind = "stepped";
   else {
     p.kind = "continuous";
     if (c.logScale && c.min > 0) p.scale = "log";
@@ -885,12 +1353,37 @@ for (const c of data.controls) {
   s.controls.push(c.id);
 }
 
+// ---------- tempo groups and controls in use (decision 141) ----------
+// The Sync switch and the note values of a tempo group are drawn inside its free control, so they
+// are taken off the panel (absorbed); a control marked [active:...] is greyed out while unused.
+const absorbed = new Set();
+for (const g of tempoGroups(data.controls).groups) {
+  const free = byId[g.free], division = byId[g.division];
+  if (!free || !division || !byId[g.sync]) continue;
+  free.tempo = { sync: g.sync, division: g.division, choices: division.choices };
+  absorbed.add(g.sync);
+  absorbed.add(g.division);
+}
+// Each range pair's low control knows its high one (decision 160); the pair is drawn as one only
+// when the low control is asked to be a range slider, below.
+for (const pair of rangePairs(data.controls)) {
+  const low = byId[pair.low], high = byId[pair.high];
+  if (!low || !high || low.tempo || absorbed.has(pair.low) || absorbed.has(pair.high)) continue;
+  low.pair = { high: pair.high, label: pair.label };
+}
+for (const [id, link] of Object.entries(activeLinks(data.controls).links)) {
+  const p = byId[id];
+  if (p && !p.tempo && !absorbed.has(id)) p.active = link;
+}
+
 // ---------- the person's arrangement (ui.arrangement), over what the code gives ----------
 const arranged = (data.ui && data.ui.arrangement) || null;
 let placed = sections;
 // The planner's role for each control (decision 97), by id.
 const roles = {};
 const byKey = {};
+// The controls whose size a person set in the arrangement: it always wins (decision 79).
+const personSized = new Set();
 for (const p of params) byKey[p.key] = p;
 if (arranged && typeof arranged === "object") {
   const hidden = new Set();
@@ -902,8 +1395,11 @@ if (arranged && typeof arranged === "object") {
     // Medium means medium (decision 79), as Edit layout offers it beside "As written". Until then a
     // medium let the library choose a size by the number of controls, which drew it large on a small
     // panel and small on a large one.
-    if (e.size === "s" || e.size === "m" || e.size === "l") a.size = e.size;
-    if (typeof e.as === "string" && (DRAWN_AS[p.kind] || []).includes(e.as)) a.as = e.as;
+    if (e.size === "s" || e.size === "m" || e.size === "l") {
+      a.size = e.size;
+      personSized.add(p.id);
+    }
+    if (typeof e.as === "string" && drawableAs(p).includes(e.as)) a.as = e.as;
     if (Object.keys(a).length) arrangement[p.id] = a; else delete arrangement[p.id];
     if (typeof e.label === "string" && e.label.trim()) p.label = e.label.trim().slice(0, 40);
     if (e.hidden === true) hidden.add(p.id);
@@ -921,19 +1417,57 @@ if (arranged && typeof arranged === "object") {
         const p = byKey[key];
         if (p && !used.has(p.id)) { used.add(p.id); ids.push(p.id); }
       }
-      placed.push({ group: sec.name, controls: ids });
+      // The drawer's flag comes with the section (decision 156), and a unit's (decision 165).
+      placed.push(
+        Object.assign(
+          { group: sec.name, controls: ids },
+          sec.drawer === true ? { drawer: true } : {},
+          sec.unit === true && sec.drawer !== true ? { unit: true } : {},
+        ),
+      );
     }
+    // On a planner's panel a control it never placed, one an edit added (decision 139), goes beside
+    // its nearest sibling of the same code group, wherever the planner put that one, so that it
+    // stays on its page and does not start a section of its own at the end.
+    // A sibling in the More drawer is no home (decision 150): the drawer is drawn closed, so a
+    // control an edit added there was not seen, though the reply named it. Nor is the drawer the
+    // section of its code group: such a control starts a section of its own, before the drawer.
+    // On the hero model it is drawn small, as every control that is not a main (decision 156),
+    // where it used to have no role and be drawn as large as the mains.
+    const planner = arranged.madeBy === "planner";
+    const heroModel = isPanelModel(arranged.model);
+    const inDrawer = (x) => placed.some((sec) => sec.drawer && sec.controls.includes(x));
     for (const s of sections) {
       for (const id of s.controls) {
         if (used.has(id)) continue;
-        let into = placed.find((x) => x.group === s.group);
-        if (!into) placed.push((into = { group: s.group, controls: [] }));
+        if (planner && heroModel && !roles[id]) roles[id] = "other";
+        if (planner) {
+          const at = s.controls.indexOf(id);
+          const near = (x) => used.has(x) && !inDrawer(x);
+          const before = s.controls.slice(0, at).reverse().find(near);
+          const after = before ? undefined : s.controls.slice(at + 1).find(near);
+          const sibling = before || after;
+          const home = sibling ? placed.find((x) => x.controls.includes(sibling)) : undefined;
+          if (home) {
+            home.controls.splice(home.controls.indexOf(sibling) + (before ? 1 : 0), 0, id);
+            used.add(id);
+            continue;
+          }
+        }
+        let into = placed.find((x) => x.group === s.group && !x.drawer);
+        if (!into) {
+          into = { group: s.group, controls: [] };
+          const drawerAt = placed.findIndex((x) => x.drawer);
+          if (drawerAt >= 0) placed.splice(drawerAt, 0, into);
+          else placed.push(into);
+        }
         into.controls.push(id);
+        used.add(id);
       }
     }
   }
   placed = placed
-    .map((s) => ({ group: s.group, controls: s.controls.filter((id) => !hidden.has(id)) }))
+    .map((s) => Object.assign({}, s, { controls: s.controls.filter((id) => !hidden.has(id)) }))
     .filter((s) => s.controls.length > 0);
   // A row of steps a planned arrangement split is drawn whole (decision 98). A person's own
   // arrangement is drawn as they made it.
@@ -945,6 +1479,25 @@ if (arranged && typeof arranged === "object") {
       .filter((ids) => ids.length > 1);
     placed = joinStepRows(placed, ordered);
   }
+}
+
+// A range pair whose low control a person, or the planner, asked to be a range slider is drawn as
+// one (decision 160): the high control is drawn inside it, wherever an arrangement put it. Not when
+// the low control is the hero of a stage, which draws its hero its own way.
+const askedHeroId = arranged && typeof arranged.hero === "string" && byKey[arranged.hero] ? byKey[arranged.hero].id : null;
+for (const p of params) {
+  if (!p.pair || p.id === askedHeroId) continue;
+  const a = arrangement[p.id] || {};
+  const asked = a.as === "range_slider" || (!a.as && prefers[p.id] === "range_slider");
+  if (!asked) continue;
+  p.range = { high: p.pair.high, label: p.pair.label };
+  absorbed.add(p.pair.high);
+}
+// A tempo group's Sync and note values are drawn inside its free control, wherever an arrangement put them.
+if (absorbed.size) {
+  placed = placed
+    .map((s) => Object.assign({}, s, { controls: s.controls.filter((id) => !absorbed.has(id)) }))
+    .filter((s) => s.controls.length > 0);
 }
 
 // ---------- the look: the version's own (decision 97), or one of the five presets ----------
@@ -974,6 +1527,16 @@ const bypass = bypassOf(data);
 const familyNamed = arranged && typeof arranged === "object" && PANEL_FAMILIES.includes(arranged.layout) ? arranged.layout : look.layout;
 const sides = familyNamed === "side_columns" ? sideColumns(placed, byId, data.controls, arrange) : null;
 if (sides) placed = sides.sections;
+// Under the panel shapes (decision 164), as the arrangement says; read here, before the meters.
+const shapesHere = !!arranged && typeof arranged === "object" && arranged.model === SHAPES_MODEL;
+// Each unit's colour (decision 165): one hue a unit, turned from the accent's, so a unit's column
+// and its handle on the curve match at a glance. Only under the panel shapes.
+if (shapesHere) {
+  const units = placed.filter((s) => s.unit && !s.drawer);
+  units.forEach((s, i) => {
+    s.colour = unitColour(pal.accent, i, units.length);
+  });
+}
 // The plugin's own meters (decision 88): every one the host sent, a left and right pair as one
 // stereo meter, each in the section that holds its Faust group (meterSection), last in it. A
 // meter whose group no section holds, nor its top group, gets a section of its group's name at
@@ -982,9 +1545,20 @@ if (sides) placed = sides.sections;
 // gets no meter.
 const controlGroups = {};
 for (const c of data.controls) controlGroups[c.id] = c.groups.slice(1).map(String);
-const meters = pairMeters(metersOf(data)).map((m) => {
+// A meter is never placed in the More drawer (decision 156), where it would be hidden: it goes
+// in the section of its group among the sections on the page.
+const onPage = placed.map((s, i) => (s.drawer ? -1 : i)).filter((i) => i >= 0);
+const meterParts = arranged && typeof arranged === "object" && arranged.parts ? arranged.parts.meters : null;
+const ledBy = arranged && typeof arranged === "object" && arranged.parts ? arranged.parts.display : null;
+const curveLed = shapesHere && !!ledBy && (ledBy.type === "filter_response" || ledBy.type === "envelope");
+const arrangedList = arrangedMeters(pairMeters(metersOf(data)), meterParts, data.host);
+const meters = arrangedList.map((m) => {
   const own = m.groups.length ? m.groups[m.groups.length - 1] : "Main";
-  const section = meterSection(m.groups, placed, (id) => controlGroups[id] || null);
+  // A section the person put it in (decision 146), while it is on the page; else the host's levels
+  // go in the last section on the page, and the code's meters in their group's (meterSection).
+  const named = m.part && typeof m.part.section === "string" ? onPage.find((i) => placed[i].group === m.part.section) : undefined;
+  const found = named !== undefined ? -2 : m.host ? -3 : meterSection(m.groups, onPage.map((i) => placed[i]), (id) => controlGroups[id] || null);
+  const section = found === -2 ? named : found === -3 ? (onPage.length ? onPage[onPage.length - 1] : -1) : found >= 0 ? onPage[found] : -1;
   return {
     id: m.id,
     ids: m.ids,
@@ -993,20 +1567,36 @@ const meters = pairMeters(metersOf(data)).map((m) => {
     face: m.face,
     min: m.min,
     max: m.max,
-    // A meter beside its controls is drawn small: about as tall as a large knob.
-    size: "s",
+    // A meter beside its controls is drawn small: about as tall as a large knob. A trace is a
+    // wide strip (decision 134), drawn large; under the panel shapes, on a panel led by a curve or
+    // an envelope, small, so the meters take a short strip and the controls keep the page (decision 165).
+    size: m.kind === "trace" && !curveLed ? "l" : "s",
     label: shorten(m.label, own, m.unit) || "Meter",
     section: section >= 0 ? placed[section].group : own,
     at: section,
   };
 });
+// What Edit layout needs to change each meter (decision 146), by its id: the code meter's key, the
+// host level it shows, its unit, and the person's entry it came from.
+const meterInfo = {};
+for (const m of arrangedList)
+  meterInfo[m.id] = {
+    key: m.key || null,
+    host: m.host || null,
+    unit: m.unit || "",
+    part: m.part ? { id: m.part.id, source: m.part.source } : null,
+  };
 // The sections with each meter's id last in its own, as drawPanel draws them.
-const metered = placed.map((s) => ({ group: s.group, controls: s.controls.slice() }));
-for (const m of meters) {
+const metered = placed.map((s) => Object.assign({}, s, { controls: s.controls.slice() }));
+meters.forEach((m, i) => {
   let into = m.at >= 0 ? metered[m.at] : metered.slice(placed.length).find((s) => s.group === m.section);
   if (!into) metered.push((into = { group: m.section, controls: [] }));
-  into.controls.push(m.id);
-}
+  // Before the control or meter the person dropped it in front of, while that is in the same section.
+  const part = arrangedList[i].part;
+  const at = part && typeof part.before === "string" ? into.controls.indexOf(part.before) : -1;
+  if (at >= 0) into.controls.splice(at, 0, m.id);
+  else into.controls.push(m.id);
+});
 // The layout family and the hero (decisions 79 and 97). An arrangement may name a family in place
 // of the look's own; the look keeps its materials, fonts and knobs. The hero is the control the
 // arrangement names as its hero, or the one whose role is the hero. The hero_knob family draws one
@@ -1018,6 +1608,10 @@ for (const m of meters) {
 // size larger than the rest.
 const named = arranged && typeof arranged === "object" ? arranged : {};
 let layout = PANEL_FAMILIES.includes(named.layout) ? named.layout : look.layout;
+// The hero panel model (decision 156) or the panel shapes (decision 164): only an arrangement
+// that carries the marker.
+const model = isPanelModel(named.model);
+const shapes = named.model === SHAPES_MODEL;
 const shown = placed.flatMap((s) => s.controls).map((id) => byId[id]).filter((p) => !!p);
 const continuous = (p) => !!p && p.kind === "continuous";
 const askedHero =
@@ -1027,7 +1621,57 @@ const askedHero =
 // The display (decision 97), bound to shown controls; a display_first family with no
 // display to show is a flat panel, so the library never draws a display of nothing.
 const parts = partsOf(named.parts, byKey, new Set(shown.map((p) => p.id)));
+// A note pattern from the code (decision 174): a row of note steps, with its rests and ties, is
+// drawn as one note pattern whether or not the arrangement names it, unless the arrangement draws
+// a pattern of other steps or of several rows. No plugin before decision 174 marks [unit:note].
+{
+  const found = notePatternOf(params, stepRowOf, playheads, new Set(shown.map((p) => p.id)));
+  const had = parts.pattern;
+  if (found && (!had || (!had.rows && !had.notes && had.controls.every((x) => found.controls.includes(x)))))
+    parts.pattern = Object.assign(found, had && had.label ? { label: had.label } : {});
+}
 if (layout === "display_first" && !parts.display) layout = "flat_panel";
+// The pattern's steps leave their sections: the grid draws them, one bar each, so they are
+// neither packed as knobs nor counted for the room the rest have. A section left empty goes.
+const pattern = parts.pattern;
+if (pattern) {
+  const inPattern = new Set(
+    pattern.rows ? pattern.rows.flatMap((row) => row.controls) : pattern.controls.concat(pattern.rests || [], pattern.ties || []),
+  );
+  placed = placed
+    .map((s) => Object.assign({}, s, { controls: s.controls.filter((id) => !inPattern.has(id)) }))
+    .filter((s) => s.controls.length > 0);
+  for (const s of metered) s.controls = s.controls.filter((id) => !inPattern.has(id));
+  for (let i = metered.length - 1; i >= 0; i -= 1) if (!metered[i].controls.length) metered.splice(i, 1);
+  for (let i = shown.length - 1; i >= 0; i -= 1) if (inPattern.has(shown[i].id)) shown.splice(i, 1);
+}
+// The XY pad's two controls leave their sections too (decision 160): the pad draws and moves them.
+// side_columns binds its own pad (sideColumns), so there the arrangement's is not drawn.
+const xyPad = layout !== "side_columns" ? parts.xy_pad : null;
+if (xyPad) {
+  const inPad = new Set([xyPad.x, xyPad.y]);
+  placed = placed
+    .map((s) => Object.assign({}, s, { controls: s.controls.filter((id) => !inPad.has(id)) }))
+    .filter((s) => s.controls.length > 0);
+  for (const s of metered) s.controls = s.controls.filter((id) => !inPad.has(id));
+  for (let i = metered.length - 1; i >= 0; i -= 1) if (!metered[i].controls.length) metered.splice(i, 1);
+  for (let i = shown.length - 1; i >= 0; i -= 1) if (inPad.has(shown[i].id)) shown.splice(i, 1);
+}
+// A trace as the hero (decision 137): the trace meter the arrangement names by label leaves its
+// section and is drawn first, across the panel, in the pattern's place (hero_trace, pangea.js).
+// With a pattern the pattern is the hero and the trace stays in its section; a label no trace
+// carries draws nothing more.
+let heroTrace = null;
+if (parts.trace && !pattern) {
+  const want = parts.trace.label.toLowerCase();
+  const m = meters.find((x) => x.face === "trace" && String(x.label).toLowerCase() === want);
+  if (m) {
+    heroTrace = { id: m.id, label: m.label };
+    m.size = "hero";
+    for (const s of metered) s.controls = s.controls.filter((id) => id !== m.id);
+    for (let i = metered.length - 1; i >= 0; i -= 1) if (!metered[i].controls.length) metered.splice(i, 1);
+  }
+}
 let hero = null;
 if (layout === "hero_knob") {
   const chosen = continuous(askedHero) ? askedHero : shown.find(continuous);
@@ -1035,11 +1679,13 @@ if (layout === "hero_knob") {
   else layout = "flat_panel";
 } else if (layout === "display_first") {
   if (continuous(askedHero)) hero = askedHero.id;
-} else if (own && askedHero) hero = askedHero.id;
+} else if ((own || model) && askedHero) hero = askedHero.id;
 // Each control's component and size from its kind, its role and the room (decision 97): for a
 // control with a role and no size or component of its own, which a person's or an older plan's
 // arrangement sets and which always wins. In a family with a stage no control below it is sized.
 const sized = shown.filter((p) => !(hero && layout === "hero_knob" && p.id === hero)).length;
+// Under the model the main controls are counted, for their size (modelSizeForRole).
+const mains = shown.filter((p) => roles[p.id] === "main").length;
 // A component the planner preferred is drawn when the control's kind and the layout allow it
 // (change 6); the hero of a stage is drawn in the stage, whatever was preferred.
 let ridden = false;
@@ -1048,7 +1694,16 @@ for (const p of shown) {
   const wanted = prefers[p.id];
   if (!role && !wanted) continue;
   const a = arrangement[p.id] || {};
-  if (role && !a.size && !STAGE_FAMILIES.includes(layout)) a.size = sizeForRole(role, layout, sized);
+  if (role && (!a.size || (model && !personSized.has(p.id)))) {
+    // Under the model (decision 156) every control is sized by its role alone, in every family,
+    // but a hero on its stage, which the stage sizes; the code's own [size:] mark gives way to
+    // the role, a person's size never does. Before the model, by its role and the room, never
+    // under a stage, and only where nothing set a size.
+    const onStage = hero === p.id && STAGE_FAMILIES.includes(layout);
+    if (model) {
+      if (!onStage) a.size = modelSizeForRole(role, mains, shapes);
+    } else if (!a.size && !STAGE_FAMILIES.includes(layout)) a.size = sizeForRole(role, layout, sized);
+  }
   if (!a.as) {
     const staged = hero === p.id && STAGE_FAMILIES.includes(layout);
     const chosen = wanted && !staged ? plannedComponent(p, wanted, layout) : null;
@@ -1071,6 +1726,8 @@ for (const p of params) {
   const a = arrangement[p.id] || {};
   const asked = a.as || libraryChoice(p.choices.length, switchStyle, selectorStyle);
   // A number box or a tempo selector shows no names: a choice is a dropdown there too.
+  // An off and on menu drawn as a lit button stays one (decision 148).
+  if (asked === "lit_button" && offOnChoice(p)) continue;
   const drawn = DRAWN_AS.choice.includes(asked) ? asked : "dropdown";
   const usable = usableChoice(drawn, p.choices.length);
   if (usable !== asked) arrangement[p.id] = Object.assign(a, { as: usable });
@@ -1104,14 +1761,37 @@ const spec = Object.assign({}, look, {
   arrangement,
   // A taller page than the library's own, so that a panel needs one page where it can (PAGE_ROWS).
   page_rows: PAGE_ROWS,
+  // The panel's width in units, when its arrangement names a size (decision 143).
+  ...(panelSizeOf(arranged) ? { canvas: CANVAS[panelSizeOf(arranged)] } : {}),
   title,
   // Who built it: the project's owner, by name. The footer says so, and links to Pangea (linkFooter).
   creator: creatorOf(data),
   ...(parts.display ? { display: parts.display } : {}),
+  ...(xyPad ? { xy_pad: xyPad } : {}),
+  // The model's marker, so a reader of the spec knows the sizes and the drawer are the model's.
+  ...(model ? { model: named.model } : {}),
+  // A trace drawn first as the panel's hero (decision 137): bound to the host by its id as every listed meter is.
+  ...(heroTrace ? { hero_trace: { id: heroTrace.id, label: heroTrace.label } } : {}),
+  // The pattern, drawn first as the panel's hero: its label, and its steps by id (pangea.js, ctx.steps).
+  ...(pattern
+    ? {
+        step_grid: {
+          steps: pattern.controls.length,
+          controls: pattern.controls,
+          label: pattern.label || (pattern.notes ? "Sequence" : "Pattern"),
+          size: pattern.controls.length <= 16 ? "l" : "m",
+          first: true,
+          // The voices, each its steps by id: the voice selector picks the one the grid shows (decision 169).
+          ...(pattern.rows ? { rows: pattern.rows.map((row) => ({ label: row.label, controls: row.controls })) } : {}),
+          // A note pattern (decision 174): its bars read as notes, with a rest and a tie switch under each.
+          ...(pattern.notes ? { notes: true, rests: pattern.rests || null, ties: pattern.ties || null } : {}),
+        },
+      }
+    : {}),
 });
-// Never an XY pad, even one a stored look carries (taken out on 17 Nov 2026), except the one
-// side_columns binds itself to two real controls (docs/felt-look.md).
-delete spec.xy_pad;
+// An XY pad only from the arrangement's `xy` (decision 160), never one a stored look carries (taken
+// out on 17 Nov 2026), and in side_columns only the one it binds itself (docs/felt-look.md).
+if (!xyPad) delete spec.xy_pad;
 let harmony = null;
 if (sides && layout === "side_columns") {
   if (sides.xy) spec.xy_pad = sides.xy;
@@ -1123,7 +1803,33 @@ if (sides && layout === "side_columns") {
     harmony = { menus: sides.menus, chord: sides.chord };
   }
 }
-return { params, sections: placed, byId, spec, playheads, bypass, meters, metered: meters.length ? metered : placed, prefers, refused, harmony };
+// The pattern's playhead: the slot its first step watches, so the host's display slot moves the grid.
+// With rows (decision 169) each row has its own: the grid lights the step of the voice it shows,
+// and each voice's button flashes as its own steps play.
+const patternHead = pattern && playheads[pattern.controls[0]]
+  ? {
+      slot: playheads[pattern.controls[0]].slot,
+      steps: pattern.controls.length,
+      ...(pattern.rows
+        ? { rows: pattern.rows.map((row) => (playheads[row.controls[0]] ? playheads[row.controls[0]].slot : null)) }
+        : {}),
+    }
+  : null;
+// Under the panel shapes a curve's handles take their unit's colour (decision 165), the unit whose
+// column holds the band's frequency, and its name for the link between them; each is named for
+// its band (HP, LS, 1, 2, HS, LP: bandLabels), and the curve draws its scales (decision 166).
+if (shapesHere && spec.display && spec.display.type === "filter_response" && Array.isArray(spec.display.handles)) {
+  const homes = spec.display.handles.map((hd) => placed.find((s) => s.unit && !s.drawer && s.controls.includes(hd.x)) || null);
+  const labels = bandLabels(spec.display.handles.map((hd) => hd.type), homes.map((h) => (h ? h.group : null)));
+  spec.display = Object.assign({}, spec.display, {
+    axes: true,
+    handles: spec.display.handles.map((hd, i) => {
+      const home = homes[i];
+      return Object.assign({}, hd, { label: labels[i] }, home ? { unit: home.group } : {}, home && home.colour ? { colour: home.colour } : {});
+    }),
+  });
+}
+return { params, sections: placed, byId, spec, playheads, bypass, meters, meterInfo, metered: meters.length ? metered : placed, prefers, refused, harmony, pattern: patternHead };
 }
 
 /**
@@ -1278,6 +1984,19 @@ export function playheadLighter(root, panel) {
       return { bars: ids.length, found: Object.keys(found).length };
     },
     show(slots) {
+      // The pattern's grid lights its own step (pangea.js, setPlay): the slot's value is the
+      // step playing, counted from 0, and null rests it.
+      if (panel.pattern) {
+        const grid = root.querySelector("[data-pattern]");
+        const at = (slot) => {
+          const v = slots && slot !== null && slot !== undefined ? slots[slot] : null;
+          return v !== null && v !== undefined && v >= 0 ? v : null;
+        };
+        // A pattern of rows (decision 169) takes each voice's step: the grid shows the selected
+        // voice's, and each voice's button flashes on a step of its own that is set.
+        if (grid && grid.setRows && panel.pattern.rows) grid.setRows(panel.pattern.rows.map(at));
+        else if (grid && grid.setPlay) grid.setPlay(at(panel.pattern.slot));
+      }
       if (!ids.length) return;
       if (!found || ids.some((id) => found[id] && !found[id].isConnected)) find();
       for (const id of ids) {
@@ -1360,6 +2079,10 @@ export const METER_BALLISTICS = {
   vu_needle: { rise: 65, fall: 65 },
   gain_reduction: { rise: 15, fall: 150 },
   flat_bar: { rise: 0, fall: 250 },
+  // A trace takes each value as it comes (decision 134): the line is the values, not a needle.
+  trace: { rise: 0, fall: 0 },
+  // A status light is on or off at once (decision 160): a lamp that lags would say the wrong thing.
+  status_light: { rise: 0, fall: 0 },
 };
 /** Nearer its value than this part of its travel, a meter is put on the value and stops. */
 export const METER_SETTLED = 0.0005;
@@ -1425,10 +2148,13 @@ export function meterDriver(root, panel, from, ctx) {
     const n = meter.stereo ? 2 : 1;
     const d = {
       meter, el, n, bar: meter.face === "flat_bar",
+      // A trace (decision 134) is pushed a sample on each of the host's values and cleared with
+      // none, by `show`; it never moves by itself, and a new drawing starts it empty.
+      trace: meter.face === "trace" && typeof el.push === "function",
       shown: Array(n).fill(0), target: Array(n).fill(0), peak: Array(n).fill(0),
     };
     const was = Object.prototype.hasOwnProperty.call(before, meter.id) ? before[meter.id] : null;
-    if (was && typeof was === "object" && was.face === meter.face && was.stereo === meter.stereo) {
+    if (!d.trace && was && typeof was === "object" && was.face === meter.face && was.stereo === meter.stereo) {
       // Where that one stood. The peak lines are put back first, and the bar's own setting then
       // leaves them a step lower, as one more frame would.
       if (d.bar) setMeter(d, stoodEach(was.peak, n));
@@ -1439,7 +2165,7 @@ export function meterDriver(root, panel, from, ctx) {
     driven.push(d);
   }
   let last = null, waiting = 0, live = true;
-  const moving = (d) => d.shown.some((s, k) => s !== d.target[k] || (d.bar && d.peak[k] > s));
+  const moving = (d) => !d.trace && d.shown.some((s, k) => s !== d.target[k] || (d.bar && d.peak[k] > s));
   const wake = () => {
     if (!live || waiting) return;
     if (!driven.some(moving)) { last = null; return; }
@@ -1472,11 +2198,18 @@ export function meterDriver(root, panel, from, ctx) {
     },
     show(values) {
       const sent = values && typeof values === "object" ? values : {};
-      for (const d of driven)
-        d.target = d.meter.ids.map((id) => {
-          const value = Object.prototype.hasOwnProperty.call(sent, id) ? sent[id] : null;
-          return typeof value === "number" && !Number.isNaN(value) ? meterLevel(d.meter, value) : 0;
-        });
+      for (const d of driven) {
+        const given = d.meter.ids.map((id) => (Object.prototype.hasOwnProperty.call(sent, id) ? sent[id] : null));
+        d.target = given.map((value) =>
+          typeof value === "number" && !Number.isNaN(value) ? meterLevel(d.meter, value) : 0,
+        );
+        if (d.trace) {
+          const value = given[0];
+          if (typeof value === "number" && !Number.isNaN(value)) d.el.push(d.target[0]);
+          else d.el.rest();
+          d.shown = d.target.slice();
+        }
+      }
       wake();
     },
     stop() {
@@ -1516,7 +2249,112 @@ function setMeter(d, levels) {
  */
 export function drawPanel(root, panel, from) {
   const ctx = window.Pangea.render(root, drawnSpec(panel), panel.params);
-  return { ctx, meter: meterDriver(root, panel, from, ctx), stage: stageDriver(panel, ctx) };
+  return {
+    ctx,
+    meter: meterDriver(root, panel, from, ctx),
+    stage: stageDriver(panel, ctx),
+    spectrum: spectrumDriver(root),
+  };
+}
+
+// ---------- the sound's spectrum behind a filter response (decision 163) ----------
+
+/**
+ * How many bands a host sends: points spread evenly along the display's own frequency axis, 20 Hz
+ * to 20 kHz on a log scale, the first at 20 Hz and the last at 20 kHz. Each is the mean power, in
+ * decibels, of the bins of a Blackman-windowed transform of the plugin's output that fall in its
+ * band (a full-scale sine reads about -13.6). The site's bench and the plugin's shell both send
+ * that (src/lib/audio/spectrum.ts, shell/platform/PangeaSpectrum.h).
+ */
+export const SPECTRUM_BANDS = 96;
+/** The level drawn at the foot of the display and at its top, after the tilt, in decibels. */
+export const SPECTRUM_FLOOR_DB = -90;
+export const SPECTRUM_CEILING_DB = -18;
+/**
+ * Decibels added for each octave above 1 kHz, and taken away below it. Music falls away towards
+ * the top by about this much, so with the tilt a full mix lies level across the display, as it does
+ * on the analysers people know, and a boost or a cut is seen against a level line.
+ */
+export const SPECTRUM_TILT_DB = 4.5;
+/** How the drawn spectrum follows the sound: quickly up, slowly down, as meterStep's times are. */
+export const SPECTRUM_RISE_MS = 40;
+export const SPECTRUM_FALL_MS = 240;
+
+/** A host's bands, in decibels, as the heights the display draws: 0 to 1 each, 0 for no number. */
+export function spectrumHeights(bands) {
+  const n = bands.length;
+  const span = Math.log2(1000), low = Math.log2(50);
+  return Array.from(bands, (db, i) => {
+    if (typeof db !== "number" || Number.isNaN(db)) return 0;
+    const octaves = (n > 1 ? i / (n - 1) : 0) * span - low;
+    return clamp01((db + SPECTRUM_TILT_DB * octaves - SPECTRUM_FLOOR_DB) / (SPECTRUM_CEILING_DB - SPECTRUM_FLOOR_DB));
+  });
+}
+
+/**
+ * The plugin's own sound behind its EQ or filter curve. A panel with a filter response display
+ * shows, behind the curve, the spectrum of what the plugin puts out, and it shows that or nothing
+ * (decision 76): the host sends its bands (`show`, SPECTRUM_BANDS decibel values) while the plugin
+ * is heard and null while it is not, and the driver draws them through the library's own display
+ * (setSpectrum), following the sound quickly up and slowly down, and falling to nothing at rest.
+ * Nothing here moves by itself, and a new drawing starts empty.
+ *
+ * `has` says whether this drawing has such a display, so that a host sends nothing to a panel
+ * with none. `levels` answers the heights as drawn, or null at rest, for the checks. Call `stop`
+ * before the next drawing.
+ */
+export function spectrumDriver(root) {
+  // The library gives setSpectrum to a filter response display and to no other.
+  const displays = root && typeof root.querySelectorAll === "function" ? Array.from(root.querySelectorAll(".pg-disp")) : [];
+  const el = displays.find((d) => typeof d.setSpectrum === "function") || null;
+  const has = el !== null;
+  let shown = null, target = null, last = null, waiting = 0, live = true;
+  const step = (s, t) => {
+    const next = s + (t - s) * (1 - Math.exp(-METER_STEP_MS / (t > s ? SPECTRUM_RISE_MS : SPECTRUM_FALL_MS)));
+    return Math.abs(t - next) < METER_SETTLED ? t : next;
+  };
+  const moving = () => shown !== null && shown.some((s, k) => s !== target[k]);
+  const wake = () => {
+    if (!live || waiting) return;
+    if (!moving()) { last = null; return; }
+    waiting = requestAnimationFrame(tick);
+  };
+  const tick = (now) => {
+    waiting = 0;
+    if (!live || shown === null) return;
+    if (last === null) last = now - METER_STEP_MS;
+    let steps = Math.round((now - last) / METER_STEP_MS);
+    if (steps > METER_MAX_STEPS) { steps = METER_MAX_STEPS; last = now - steps * METER_STEP_MS; }
+    for (let i = 0; i < steps && moving(); i += 1) shown = shown.map((s, k) => step(s, target[k]));
+    last += steps * METER_STEP_MS;
+    if (shown.every((s) => s === 0)) {
+      // Fallen to rest: nothing is drawn, as before the first sound.
+      el.setSpectrum(null);
+      shown = null;
+      target = null;
+      last = null;
+      return;
+    }
+    el.setSpectrum(shown);
+    wake();
+  };
+  return {
+    has,
+    levels() { return shown ? shown.slice() : null; },
+    show(bands) {
+      if (!has || !live) return;
+      if (Array.isArray(bands) && bands.length > 1) {
+        target = spectrumHeights(bands);
+        if (shown === null || shown.length !== target.length) shown = target.map(() => 0);
+      } else if (shown !== null) target = shown.map(() => 0);
+      wake();
+    },
+    stop() {
+      live = false;
+      if (waiting) cancelAnimationFrame(waiting);
+      waiting = 0;
+    },
+  };
 }
 
 // ---------- the chord map and the notes (docs/felt-look.md) ----------
@@ -1798,6 +2636,29 @@ export function mergeSmallest(arranged) {
  * guidelines allow it (fitTarget), and the arrangement drawn, which Edit layout starts from.
  */
 export function fitPanel(data, pagesOf) {
+  const fitted = fitPlanned(data, pagesOf);
+  const arranged = data.ui && data.ui.arrangement;
+  const planned = panelSizeOf(arranged);
+  if (!fitted.fit || !planned) return fitted;
+  // A planned size grows only to save a page (decision 143, an owner's choice from pictures of both
+  // ways): when the panel needs more than one page at it, each larger size is tried and drawn when
+  // it needs fewer pages. A panel that fits on one page at its size with smaller controls keeps
+  // its size and the smaller controls. A smaller size is never tried.
+  let best = fitted, size = planned;
+  for (const larger of PANEL_SIZES.slice(PANEL_SIZES.indexOf(planned) + 1)) {
+    if (best.fit.pages <= 1) break;
+    const tried = fitPlanned(withArrangement(data, Object.assign({}, arranged, { size: larger })), pagesOf);
+    if (tried.fit.pages < best.fit.pages) {
+      best = tried;
+      size = larger;
+    }
+  }
+  const arrangement = best.fit.arrangement && typeof best.fit.arrangement === "object" ? Object.assign({}, best.fit.arrangement, { size }) : best.fit.arrangement;
+  return { panel: best.panel, fit: Object.assign({}, best.fit, { arrangement, size, plannedSize: planned }) };
+}
+
+/** fitPanel at the arrangement's own size. */
+function fitPlanned(data, pagesOf) {
   const arranged = data.ui && data.ui.arrangement;
   if (!arranged || typeof arranged !== "object" || arranged.madeBy !== "planner") {
     return { panel: buildPanel(data), fit: null };
@@ -1805,8 +2666,19 @@ export function fitPanel(data, pagesOf) {
   // A plan with roles (decision 97) is fitted from the sizes its roles give, whatever the look.
   const entries = arranged.controls && typeof arranged.controls === "object" ? Object.values(arranged.controls) : [];
   const roled = entries.some((e) => e && typeof e === "object" && CONTROL_ROLES.includes(e.role));
-  if (lookOf(data.ui) || roled) {
-    const fitted = fitLookPanel(data, arranged, pagesOf);
+  // An arrangement under the model (decision 156) is fitted by the model's fit, which moves
+  // sections into the More drawer before it makes anything smaller.
+  // Under the panel shapes (decision 164) by fitShapesPanel, which makes controls smaller first
+  // and moves a section into More last.
+  const fitOnce = (a) =>
+    a.model === SHAPES_MODEL
+      ? fitShapesPanel(data, a, pagesOf)
+      : a.model === HERO_MODEL
+        ? fitModelPanel(data, a, pagesOf)
+        : fitLookPanel(data, a, pagesOf);
+  const order = arranged.model === SHAPES_MODEL ? SHAPES_FIT_ORDER : LOOK_FIT_ORDER;
+  if (lookOf(data.ui) || roled || isPanelModel(arranged.model)) {
+    const fitted = fitOnce(arranged);
     // The planner's components (docs/panel-planner.md, change 6) never cost a page, nor the
     // sizes of the controls: when its fit needs more than one page, or had to make controls smaller
     // than the plan's (any step after "plan"), the same fit with the code's own components is
@@ -1816,8 +2688,8 @@ export function fitPanel(data, pagesOf) {
       (fitted.fit.pages > 1 || fitted.fit.step !== "plan") &&
       entries.some((e) => e && typeof e === "object" && typeof e.prefer === "string")
     ) {
-      const plain = fitLookPanel(data, withoutPreferences(arranged), pagesOf);
-      const earlier = LOOK_FIT_ORDER.indexOf(plain.fit.step) < LOOK_FIT_ORDER.indexOf(fitted.fit.step);
+      const plain = fitOnce(withoutPreferences(arranged));
+      const earlier = order.indexOf(plain.fit.step) < order.indexOf(fitted.fit.step);
       if (plain.fit.pages < fitted.fit.pages || (plain.fit.pages === fitted.fit.pages && earlier)) return plain;
     }
     return fitted;
@@ -1908,7 +2780,12 @@ export const FLAT_STEP = "flat_panel";
 /** The fit's step that draws each control as its most compact component (decision 97). */
 export const COMPACT_STEP = "compact";
 /** The most compact component of each wide one the code or the library may draw. */
-const COMPACT = { fader: "knob", fader_h: "knob", segmented: "dropdown", stepped_rotary: "dropdown" };
+const COMPACT = {
+  fader: "knob", fader_h: "knob", segmented: "dropdown", stepped_rotary: "dropdown",
+  // Decision 155: a pad's compact form is the lit button; a choice's three-way switch, slide switch
+  // and button column a dropdown.
+  pad: "lit_button", three_way: "dropdown", slide_switch: "dropdown", button_column: "dropdown",
+};
 
 /**
  * The arrangement with every control the drawing shows as a wide component given its most compact
@@ -1936,8 +2813,10 @@ export function compactComponents(arranged, panel) {
           : p.kind === "choice"
             ? libraryChoice(p.choices.length, panel.spec.switch_style, panel.spec.selector_style)
             : null);
-      if (p.kind === "toggle" && drawn === "segmented") next.as = "toggle";
-      else if (drawn && COMPACT[drawn] && (DRAWN_AS[p.kind] || []).includes(COMPACT[drawn])) next.as = COMPACT[drawn];
+      if (p.kind === "toggle" && (drawn === "segmented" || drawn === "slide_switch")) next.as = "toggle";
+      // A held button's compact form is the round lit button (decision 153).
+      else if (p.kind === "momentary" && drawn === "segmented") next.as = "lit_button";
+      else if (drawn && COMPACT[drawn] && drawableAs(p).includes(COMPACT[drawn])) next.as = COMPACT[drawn];
     }
     controls[key] = next;
   }
@@ -2030,11 +2909,181 @@ function fitLookPanel(data, arranged, pagesOf) {
   return done(best);
 }
 
+// ---------- the hero panel model's fit (decision 156) ----------
+
+/** The fit's step that moved a section of other controls into the More drawer (decision 156). */
+export const MORE_STEP = "more";
+
+/** The keys of the note pattern a panel found in the code (decision 174): its notes, rests and ties. */
+const noteKeysOf = (panel) => {
+  const G = panel && panel.spec && panel.spec.step_grid;
+  if (!G || !G.notes) return [];
+  return [].concat(G.controls, G.rests || [], G.ties || []).map((id) => panel.byId[id] && panel.byId[id].key).filter(Boolean);
+};
+/** The keys of a section the panel draws: not the pattern's steps, which the grid draws. */
+const drawnKeys = (section, steps) => section.controls.filter((key) => !steps.has(key));
+/** Whether every control of a section is other (an entry with no role counts as other). */
+const allOther = (section, entries) =>
+  section.controls.every((key) => !entries[key] || typeof entries[key] !== "object" || !entries[key].role || entries[key].role === "other");
+const sectionsOf = (arranged) => (Array.isArray(arranged.sections) ? arranged.sections.filter((x) => x && Array.isArray(x.controls)) : []);
+const entriesOf = (arranged) => (arranged.controls && typeof arranged.controls === "object" ? arranged.controls : {});
+
+/**
+ * The arrangement with each section of one or two drawn controls, all of them other, merged into
+ * the neighbouring section with fewer drawn controls (the one before it in a tie), as decision
+ * 97's fit began to do, repeated until no such section is left. The drawer is never merged, and
+ * nothing is merged into it; a section that holds the hero or a main control is never merged
+ * away, but may take a small neighbour. `steps` are the keys of the pattern's steps, which no
+ * section is counted for.
+ */
+export function mergeOtherSections(arranged, steps) {
+  const entries = entriesOf(arranged);
+  let sections = sectionsOf(arranged);
+  for (let guard = 0; guard < 64; guard += 1) {
+    const flow = sections.map((s, i) => ({ s, i })).filter(({ s }) => !s.drawer);
+    if (flow.length < 2) break;
+    // A unit (decision 165) is never merged away, nor is anything merged into it.
+    const notUnit = (x) => x && !x.s.unit;
+    let small = null, into = null;
+    for (let k = 0; k < flow.length && !small; k += 1) {
+      const { s } = flow[k];
+      const n = drawnKeys(s, steps).length;
+      if (s.unit || n < 1 || n > MERGE_MOST || !allOther(s, entries)) continue;
+      const before = notUnit(flow[k - 1]) ? flow[k - 1] : null;
+      const after = notUnit(flow[k + 1]) ? flow[k + 1] : null;
+      if (!before && !after) continue;
+      small = flow[k];
+      into = !after || (before && drawnKeys(before.s, steps).length <= drawnKeys(after.s, steps).length) ? before : after;
+    }
+    if (!small) break;
+    const first = Math.min(small.i, into.i), second = Math.max(small.i, into.i);
+    const merged = { name: mergedName(sections[first], sections[second]), controls: [...sections[first].controls, ...sections[second].controls] };
+    const next = sections.filter((_, i) => i !== first && i !== second);
+    next.splice(first, 0, merged);
+    sections = next;
+  }
+  return Object.assign({}, arranged, { sections });
+}
+
+/**
+ * The arrangement with its smallest section of other controls (the fewest drawn, the first in a
+ * tie) moved into the More drawer, which is made last when there is none; or null when no such
+ * section can move: a section that holds the hero or a main control never does, nor one named
+ * in `keep` (a section with a meter: the live plan of 26 November 2026 lost its output meters
+ * and its gain reduction to the drawer), nor the last section outside the drawer.
+ */
+export function moveSmallestToMore(arranged, steps, keep) {
+  const entries = entriesOf(arranged);
+  const sections = sectionsOf(arranged);
+  const flow = sections.map((s, i) => ({ s, i })).filter(({ s }) => !s.drawer);
+  if (flow.length < 2) return null;
+  // A section named in `keep` (one that holds a meter, which the drawer would hide) never moves.
+  const movable = flow.filter(
+    // A unit (decision 165) is something a player shapes the sound with: never into More.
+    ({ s }) => !s.unit && drawnKeys(s, steps).length >= 1 && allOther(s, entries) && !(keep && keep.has(s.name)),
+  );
+  if (!movable.length) return null;
+  let pick = movable[0];
+  for (const m of movable) if (drawnKeys(m.s, steps).length < drawnKeys(pick.s, steps).length) pick = m;
+  const drawerAt = sections.findIndex((s) => s.drawer);
+  const drawer = drawerAt >= 0 ? sections[drawerAt] : { name: MORE_NAME, controls: [], drawer: true };
+  const moved = Object.assign({}, drawer, { controls: [...drawer.controls, ...pick.s.controls] });
+  const next = sections.filter((_, i) => i !== pick.i && i !== drawerAt);
+  next.push(moved);
+  return Object.assign({}, arranged, { sections: next });
+}
+
+/**
+ * The fit of a panel under the model (decision 156): the sections of one or two other controls
+ * are merged first, as the model asks; then, while the drawing needs more than one page, the
+ * smallest section of other controls is moved into the More drawer, one at a time, before
+ * anything is made smaller; then the look's own fit (fitLookPanel) from there. The drawer is
+ * never counted: its controls are not in the flow. The hero and the main controls stay in their
+ * sections, so they are on the first page whenever the panel is one page.
+ */
+function fitModelPanel(data, arranged, pagesOf) {
+  const pattern = arranged.parts && arranged.parts.pattern;
+  const automatic = buildPanel(withArrangement(data, null));
+  const steps = new Set(patternStepKeys(pattern).concat(noteKeysOf(automatic)));
+  const controls = automatic.sections.reduce((n, s) => n + s.controls.length, 0);
+  const target = fitTarget(controls, pagesOf(automatic));
+  // The arrangement drawn carries the sizes the model gave (withDrawnSizes), so Edit layout
+  // starts from them, as it starts from the look's fit.
+  const done = (best) => ({
+    panel: best.panel,
+    fit: { step: best.step, pages: best.pages, target, arrangement: withDrawnSizes(best.arrangement, best.panel) },
+  });
+  let arrangement = mergeOtherSections(arranged, steps);
+  let panel = buildPanel(withArrangement(data, arrangement));
+  let pages = pagesOf(panel);
+  let best = { step: "plan", pages, panel, arrangement };
+  if (pages <= 1) return done(best);
+  // The sections that hold a meter stay on the page.
+  const keep = new Set(panel.meters.map((m) => m.section));
+  for (let next = moveSmallestToMore(arrangement, steps, keep); next; next = moveSmallestToMore(next, steps, keep)) {
+    arrangement = next;
+    panel = buildPanel(withArrangement(data, arrangement));
+    pages = pagesOf(panel);
+    if (pages < best.pages) best = { step: MORE_STEP, pages, panel, arrangement };
+    if (pages <= 1) return done(best);
+  }
+  const rest = fitLookPanel(data, arrangement, pagesOf);
+  return rest.fit.pages < best.pages ? rest : done(best);
+}
+
+/**
+ * The fit of a panel under the panel shapes (decision 164), from what changes least to what hides
+ * most: the plan as it is; then smaller controls and compact components (sizeLadder, as the look's
+ * fit); then the sections of one or two other controls merged into a neighbour (mergeOtherSections,
+ * which never merges away a section with the hero or a main control); and only then, while the
+ * drawing still needs more than one page, the smallest section of other controls moved into the
+ * More drawer, one at a time, each time with the size steps again, never a section with a meter. Small sections are not merged up front
+ * as under the hero model: the planner's sections stand while they fit. It stops at the first
+ * drawing that needs one page, or keeps the one with the fewest pages, the earliest of a tie.
+ */
+function fitShapesPanel(data, arranged, pagesOf) {
+  const pattern = arranged.parts && arranged.parts.pattern;
+  const automatic = buildPanel(withArrangement(data, null));
+  const steps = new Set(patternStepKeys(pattern).concat(noteKeysOf(automatic)));
+  const controls = automatic.sections.reduce((n, s) => n + s.controls.length, 0);
+  const target = fitTarget(controls, pagesOf(automatic));
+  const done = (best) => ({
+    panel: best.panel,
+    fit: { step: best.step, pages: best.pages, target, arrangement: withDrawnSizes(best.arrangement, best.panel) },
+  });
+  const ladder = sizeLadder(data, arranged, pagesOf);
+  let best = ladder.best;
+  let from = ladder.smallest;
+  if (best.pages <= 1) return done(best);
+  const merged = mergeOtherSections(from.arrangement, steps);
+  if (sectionsOf(merged).length < sectionsOf(from.arrangement).length) {
+    const panel = buildPanel(withArrangement(data, merged));
+    from = { step: MERGE_STEP, pages: pagesOf(panel), panel, arrangement: merged };
+    if (from.pages < best.pages) best = from;
+    if (from.pages <= 1) return done(best);
+  }
+  // Only now does the smallest section of other controls go into More, one at a time, each time
+  // with the size steps again from the plan's own sizes, so the controls left on the page are
+  // the largest that fit. The sections that hold a meter stay.
+  const keep = new Set(from.panel.meters.map((m) => m.section));
+  const base = Object.assign({}, arranged, { sections: sectionsOf(from.arrangement) });
+  for (let next = moveSmallestToMore(base, steps, keep); next; next = moveSmallestToMore(next, steps, keep)) {
+    const tried = sizeLadder(data, next, pagesOf, MORE_STEP).best;
+    if (tried.pages < best.pages) best = tried;
+    if (tried.pages <= 1) return done(best);
+  }
+  return done(best);
+}
+
+/** The steps of the panel shapes' fit (decision 164), in its order: More after everything that hides nothing. */
+export const SHAPES_FIT_ORDER = ["plan", "medium_small", "one_smaller", "library_sizes", "compact", "merge_sections", MORE_STEP];
+
 /**
  * The steps of a planned panel's fit with a look, from the plan's own sizes to the most it changes:
- * smaller controls, compact components, merged sections, a flat panel (fitLookPanel).
+ * sections moved into the More drawer (the model's fit), smaller controls, compact components,
+ * merged sections, a flat panel (fitLookPanel).
  */
-export const LOOK_FIT_ORDER = ["plan", "medium_small", "one_smaller", "library_sizes", "compact", "merge_sections", "flat_panel"];
+export const LOOK_FIT_ORDER = ["plan", MORE_STEP, "medium_small", "one_smaller", "library_sizes", "compact", "merge_sections", "flat_panel"];
 
 /** The arrangement with no component the planner preferred (change 6): the code chooses each. */
 export function withoutPreferences(arranged) {
@@ -2059,20 +3108,40 @@ export const DRAWN_FALLBACKS_MOST = 128;
  * draws a segmented, dropdown or rotary control of the wrong kind as a knob or a toggle), in the
  * library's names, with a vertical fader as "fader". A test holds this to pangea.js.
  */
+// The kinds each of decision 155's components draws; the library draws anything else as its kind's
+// plain component (pangea.js, ONLY and canDraw).
+const LIBRARY_ONLY = {
+  push_button: ["momentary"], spring_switch: ["momentary"], pad: ["momentary"],
+  three_way: ["choice"], slide_switch: ["toggle", "choice"], button_column: ["choice"],
+};
+const libraryDraws = (type, p) => {
+  // A range slider draws a pair the page joined (decision 160).
+  if (type === "range_slider") return !!p.range;
+  const kinds = LIBRARY_ONLY[type];
+  if (!kinds) return true;
+  if (!kinds.includes(p.kind)) return false;
+  if (p.kind !== "choice") return true;
+  const range = CHOICES_FOR[type], n = (p.choices || []).length;
+  return n >= range[0] && n <= range[1];
+};
+
 export function drawnComponent(p, spec) {
   const a = (spec.arrangement || {})[p.id] || {};
   const S = Object.assign({ switch_style: "toggle", selector_style: "dropdown" }, spec);
   let type;
   if (a.as) type = a.as;
-  else if (p.tempo) type = "tempo_sync";
+  // A tempo group is drawn as a knob with a Sync pill (decision 141, ctx.ctl in pangea.js).
+  else if (p.tempo) type = "knob";
   else if (p.kind === "momentary") type = "lit_button";
   else if (p.kind === "toggle") type = S.switch_style === "segmented" ? "segmented" : S.switch_style;
   else if (p.kind === "choice")
     type = S.switch_style === "segmented" && p.choices.length <= 4 ? "segmented" : S.selector_style === "tempo_sync" ? "dropdown" : S.selector_style;
   else if (p.kind === "stepped") type = S.selector_style === "number_box" ? "number_box" : "knob";
   else type = "knob";
-  if (type === "segmented" && p.kind !== "toggle" && p.kind !== "choice") type = "knob";
+  if (type === "segmented" && p.kind !== "toggle" && p.kind !== "choice" && p.kind !== "momentary") type = "knob";
   if ((type === "dropdown" || type === "stepped_rotary") && p.kind !== "choice") type = p.kind === "toggle" ? "toggle" : "knob";
+  // Decision 155's components draw only their kinds and counts (pangea.js, canDraw).
+  if (!libraryDraws(type, p)) type = p.kind === "toggle" ? "toggle" : p.kind === "momentary" ? "lit_button" : p.kind === "choice" ? "dropdown" : "knob";
   return type === "fader_v" ? "fader" : type;
 }
 
@@ -2120,6 +3189,14 @@ export function drawnOf(panel, arranged, pages, fit) {
     components,
     sizes,
     display: S.display ? S.display.type : null,
+    pattern: S.step_grid && S.step_grid.controls ? S.step_grid.controls.length : null,
+    heroTrace: !!S.hero_trace,
+    // The size drawn and the size planned (decision 143); null for a panel with no size.
+    size: Object.keys(CANVAS).find((k) => CANVAS[k] === S.canvas) || null,
+    plannedSize: fit && fit.plannedSize ? fit.plannedSize : null,
+    // The model (decision 156), and how many controls its More drawer holds.
+    model: isPanelModel(S.model) ? S.model : null,
+    drawer: panel.sections.filter((s) => s.drawer).reduce((n, s) => n + s.controls.filter((id) => panel.byId[id]).length, 0),
     // At most DRAWN_FALLBACKS_MOST are listed; the rest are counted (decision 109).
     fallbacks: fallbacks.slice(0, DRAWN_FALLBACKS_MOST),
     moreFallbacks: Math.max(0, fallbacks.length - DRAWN_FALLBACKS_MOST),

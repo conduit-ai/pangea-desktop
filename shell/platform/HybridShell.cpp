@@ -62,6 +62,7 @@
 #include "PangeaModel.h"
 #include "PangeaSong.h"
 #include "PangeaMeters.h"
+#include "PangeaSpectrum.h"
 #include "PangeaNotes.h"
 #include "PangeaBypass.h"
 #include "PangeaEditor.h"
@@ -133,7 +134,8 @@ struct Model
         sidechainInputs = sidechainOf (probe);
         numVoices = juce::jlimit (0, 64, meta.numVoices());
        #if PANGEA_IS_SYNTH
-        polyphonic = numVoices > 1 && collector.hasVoiceControls();
+        // One voice is a mono synth played from the keys (decision 173), not a program that ignores them.
+        polyphonic = numVoices >= 1 && collector.hasVoiceControls();
        #endif
        #if HAS_EFFECT
         // The effect section: its controls join the voice's, and what it gives is what the plugin
@@ -292,6 +294,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
     {
+        hostSpectrum.prepare (sampleRate);
         engine->init ((int) sampleRate);
         inScratch.setSize (juce::jmax (1, model.numInputs), juce::jmax (16, samplesPerBlock));
         outScratch.setSize (juce::jmax (1, model.numOutputs), juce::jmax (16, samplesPerBlock));
@@ -382,11 +385,12 @@ public:
                                                                       (size_t) PangeaUiData::credit_jsonSize),
                                       &meters,
                                      #if PANGEA_IS_MIDI_TOOL
-                                      &heard   // its notes, for the Felt look's chord map and notes
+                                      &heard,   // its notes, for the Felt look's chord map and notes
                                      #else
-                                      nullptr
+                                      nullptr,
                                      #endif
-                                      );
+                                      &hostLevels,    // its own input and output levels (decision 146)
+                                      &hostSpectrum); // its output, for the spectrum behind a curve (decision 163)
        #else
         return createEditorWithUi (PangeaUiData::ui_json, (size_t) PangeaUiData::ui_jsonSize);
        #endif
@@ -435,6 +439,8 @@ public:
     const pangea::notes::Display& getDisplay() const { return display; }
     /** The sound code's bar graphs as they play, for the web panel's meters (decision 91). */
     const pangea::MeterTaps& getMeterTaps() const noexcept { return meters; }
+    /** Its own input and output levels (decision 146). */
+    const pangea::HostLevels& getHostLevels() const noexcept { return hostLevels; }
 
     // What each control the host sets holds now ([pangea:bpm], [pangea:playing], [pangea:beat], [pangea:beatfrac]), for
     // pangea-render's tempo and transport checks.
@@ -684,6 +690,9 @@ private:
         pushHost (n);
         gatherInputs (buffer, bufferIns, n);
         gatherSidechain (buffer, n);
+        // What came in, for an Input level a person added to the panel (decision 146).
+        if (kBypassGivesInput)
+            hostLevels.captureIn (buffer.getArrayOfReadPointers(), bufferIns, n);
 
         // Collect this block's events (logic first, then MIDI), ordered by sample.
         events.clear();
@@ -755,6 +764,10 @@ private:
             for (int ch = 0; ch < bufferOuts; ++ch)
                 pangea::bypass::blend (ramp, buffer.getWritePointer (ch),
                                        kBypassGivesInput && ch < dryScratch.getNumChannels() ? dryScratch.getReadPointer (ch) : nullptr, n);
+        // What goes out, as the host hears it, for an Output level (decision 146).
+        hostLevels.captureOut (buffer.getArrayOfReadPointers(), bufferOuts, n);
+        // The same, for the spectrum a page asked for (decision 163): nothing is copied until one asks.
+        hostSpectrum.capture (buffer.getArrayOfReadPointers(), bufferOuts, n);
         midi.clear();
     }
 
@@ -1119,6 +1132,8 @@ private:
     // The sound code's bar graphs as they play, for the web panel's meters and step lights
     // (PangeaMeters.h, decision 91). Empty for a MIDI tool.
     pangea::MeterTaps meters;
+    pangea::HostLevels hostLevels { kBypassGivesInput };   // its input and output levels, for meters a person adds (decision 146)
+    pangea::HostSpectrum hostSpectrum;                     // its output, for the spectrum behind an EQ's or a filter's curve (decision 163)
     std::array<pangea::notes::Note, 2 * pangea::notes::maxEvents + 16 * 128> noteScratch {};
     juce::MidiBuffer midiOut;
     std::atomic<bool> endAllPending { true };

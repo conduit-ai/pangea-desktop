@@ -24,14 +24,14 @@ The desktop app has to be running for the list to change and for a version to be
 
 ## Parameters and automation
 
-A DAW reads a plugin's parameters once, so the plugin offers a fixed bank of 128 (`p001` to `p128`, the most controls a layout may place). Each control of the loaded plugin takes a slot, and the slot takes the control's name, range and units; the plugin tells the host that the names changed (AU `kAudioUnitProperty_ParameterList`, VST3 `kParamTitlesChanged`).
+A DAW reads a plugin's parameters once, so the plugin offers a fixed bank of 256 (`p001` to `p256`; 128 until decision 175), and the site refuses a version with more controls than that (`src/lib/faust/slot-count.ts`). Each control of the loaded plugin takes a slot, and the slot takes the control's name, range and units; the plugin tells the host that the names changed (AU `kAudioUnitProperty_ParameterList`, VST3 `kParamTitlesChanged`).
 
 - A control keeps its slot from version to version, by its id (`envamount` for "Env Amount"; `logic:` and the key for a logic control), so automation follows it. A control of an instrument's effect section is a control like any other.
 - A new control takes a free slot. A removed control's slot stays reserved for that project, so old automation never drives a different control.
 - Each project keeps its own slots, saved with the session.
 - On a new version, a control the person has moved keeps its value; one still at its old default takes the new default, so an edit that changes a default is heard.
 
-After the 128 slots comes one parameter more, the 129th: Pangea's bypass ("The bypass" below). It is not a slot. Slots are given out among the 128 only, so no project can take it, rename it or reset it, and its automation holds through every version and every plugin opened.
+After the first 128 slots comes one parameter more, the 129th: Pangea's bypass ("The bypass" below). It is not a slot, so no project can take it, rename it or reset it, and its automation holds through every version and every plugin opened. Slots 129 to 256 (`p129` to `p256`, decision 175) come after it, in the plugin's list and, with version hint 4, in an Audio Unit's, so the first 128 slots and the bypass keep the places a session saved before them knows. A control takes the lowest free slot, so a plugin of 128 controls or fewer uses the first 128 only.
 
 ## The bypass
 
@@ -40,7 +40,7 @@ Every Pangea plugin has one bypass and Pangea supplies it (decisions 74 and 75).
 - **What bypassed means** follows the version that is open. An effect passes its input, to the bit. An instrument is silent: it takes no new notes, and once the fade is over its voices are ended. A MIDI tool ends its own notes, starts none, and passes on the MIDI it is sent. A logic module in an effect or an instrument is run as if the transport had stopped.
 - **Every switch is a fade of 30 ms**, after the crossfade between versions, so a new version that comes in while the plugin is bypassed is not heard. The open version runs on unheard, so an effect comes back with its tails as they are, and takes the processor time it takes when it is in.
 - **A version opened while bypassed** is bypassed from its first sample. The notes that were held when the bypass began are let go once its fade is over, so an instrument opened after that is played none of them.
-- **The host.** The plugin answers `getBypassParameter` with it, so a host whose own bypass tells a plugin moves it, in the VST3 and in the Audio Units. The checks show it in the VST3; for the Audio Units it is read from JUCE's code, since no check loads one. In an Audio Unit's list it comes after the slots (version hint 3, where a slot has 1), so the slots keep their places.
+- **The host.** The plugin answers `getBypassParameter` with it, so a host whose own bypass tells a plugin moves it, in the VST3 and in the Audio Units. The checks show it in the VST3; for the Audio Units it is read from JUCE's code, since no check loads one. In an Audio Unit's list it comes after the first 128 slots (version hint 3, where they have 1) and before slots 129 to 256 (hint 4), so every slot keeps its place.
 - **Saved with the session** by name (`bypass` on the session's root, beside `follow` and `web`), not among the slots' values. A session saved before the plugin had its bypass opens with the plugin in.
 - **The plugin's version is 0.3.0** (`HOST_VERSION` in `shell/build-host.sh`; 0.2.0 when the bypass came, 0.1.0 before), so that a DAW which keeps what it read of an Audio Unit by its version reads the parameters and the buses again. The plugin has to be built and installed again for any of this (`shell/build-host.sh --install`).
 

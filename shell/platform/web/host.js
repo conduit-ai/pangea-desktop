@@ -33,6 +33,9 @@ import { getNativeFunction } from "./index.js";
 // step playing, as the site's does; a MIDI tool's bars light from its module's display slots,
 // sent as "display" events.
 //
+// Behind the curve of a filter response display the page draws the spectrum of the plugin's own
+// output, from the bands the editor sends as "spectrum" events (decision 163, below).
+//
 // A planned panel (decision 79) is fitted before it is drawn, as on the builder's page: the panel
 // planner's arrangement is made to need one page where it can, at most two above 24 controls, and
 // never more than the same plugin's panel with no plan (fitPanel, decision 90). The candidates are
@@ -59,7 +62,13 @@ const fail = (msg) => {
   el.textContent = "Pangea web view: " + msg;
   try { getNativeFunction("report")(el.getBoundingClientRect().height || 120, -1, String(msg)); } catch (_) {}
 };
-window.addEventListener("error", (e) => fail(e.message || String(e)));
+// "ResizeObserver loop completed with undelivered notifications" is the browser saying a
+// resize was drawn a frame late, not a fault: a panel with a size (decision 143) changes the
+// window's width, and the library's unit and the page's height follow it in the same frame.
+window.addEventListener("error", (e) => {
+  if (/ResizeObserver loop/.test(e.message || "")) return;
+  fail(e.message || String(e));
+});
 
 const sent = window.__JUCE__.initialisationData.pangea[0];
 const setParam = getNativeFunction("setParam");
@@ -80,7 +89,7 @@ const { panel, fit } = fitPanel(data, (p) => countPages(Pangea, drawnSpec(p), p.
 if (fit && fit.pages > MOST_PAGES) console.warn("Pangea: this planned panel needs " + fit.pages + " pages after the fit (" + fit.step + ").");
 const { byId } = panel;
 const root = document.getElementById("plugin");
-const { ctx, meter, stage } = drawPanel(root, panel, null);
+const { ctx, meter, stage, spectrum } = drawPanel(root, panel, null);
 linkFooter(root, data.site, () => openSite());
 // What the page found and drew, for the plugin's own checks (tools/host-check).
 window.__pangeaPanel = panel;
@@ -124,6 +133,26 @@ window.__JUCE__.backend.addEventListener("meters", (m) => {
   if (stepsFromSound) heads.show(stepSlots(sound.playheads, values));
 });
 
+// The spectrum of the plugin's output, behind a filter response's curve (decision 163). The editor
+// works it out only for a page that asks (wantSpectrum), which this one does when its panel has
+// such a display and the editor says the plugin reports one (`host.spectrum`). It comes as
+// "spectrum" events, `bands` in decibels or null wherever nothing of the plugin is heard, and the
+// driver draws what it is given and nothing else.
+const wantSpectrum = getNativeFunction("wantSpectrum");
+window.__pangeaSpectrum = spectrum;
+let spectrumEvents = 0;
+// For the plugin's own checks (tools/host-check): the events counted, the last bands, and the ask.
+window.__pangeaSpectrumEvents = () => spectrumEvents;
+window.__pangeaSpectrumBands = undefined;
+window.__pangeaWantSpectrum = (on) => { wantSpectrum(on === true); };
+window.__JUCE__.backend.addEventListener("spectrum", (s) => {
+  spectrumEvents += 1;
+  const bands = s && typeof s === "object" && Array.isArray(s.bands) ? s.bands : null;
+  window.__pangeaSpectrumBands = bands;
+  spectrum.show(bands);
+});
+if (spectrum.has && sent.host && sent.host.spectrum === true) wantSpectrum(true);
+
 let applying = false;
 const apply = (values) => {
   applying = true;
@@ -150,11 +179,14 @@ root.addEventListener("pangea:change", (e) => {
 });
 window.__JUCE__.backend.addEventListener("params", (values) => apply(values));
 
-// Tell the editor how tall the plugin is at this width, now and whenever it changes.
+// Tell the editor how tall the plugin is at this width, now and whenever it changes, and the
+// width the panel was planned at in units (decision 143), 0 for a panel with no size: the editor
+// opens the window at that many pixels, or smaller when the screen is smaller.
 let lastH = 0;
+const canvas = Number.isInteger(panel.spec.canvas) ? panel.spec.canvas : 0;
 const tell = () => {
   const h = Math.ceil(root.getBoundingClientRect().height);
-  if (h && h !== lastH) { lastH = h; report(h, performance.now(), ""); }
+  if (h && h !== lastH) { lastH = h; report(h, performance.now(), "", canvas); }
 };
 requestAnimationFrame(() => requestAnimationFrame(tell));
 new ResizeObserver(tell).observe(root);

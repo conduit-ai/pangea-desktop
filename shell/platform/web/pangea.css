@@ -163,6 +163,8 @@
 .pg-fader{--len:calc(132*var(--u));--tw:calc(13*var(--u));--th:calc(13*var(--u));--fw:calc(28*var(--u))}
 .pg-fader[data-size=s]{--len:calc(84*var(--u))}.pg-fader[data-size=l]{--len:calc(196*var(--u))}
 .pg-fader[data-look=channel_strip]{--tw:calc(22*var(--u)*var(--k));--th:calc(34*var(--u)*var(--k));--fw:calc(44*var(--u))}
+/* Pangea patch: a channel strip laid flat keeps inside a slider's 64 units with its label under it (decision 153: it stood 10 units over, into the label) */
+.pg-fader[data-look=channel_strip][data-orient=h]{--fw:calc(34*var(--u))}
 .pg-ftrack{width:var(--fw);height:var(--len);cursor:ns-resize}
 .pg-fader[data-orient=h] .pg-ftrack{width:var(--len);height:var(--fw);cursor:ew-resize}
 .pg-ftrack i{position:absolute;display:block}
@@ -175,6 +177,17 @@
 .pg-fader[data-orient=h] .pg-fthumb{width:var(--th);height:var(--tw);top:50%;bottom:auto;margin:calc(var(--tw)/-2) 0 0;left:calc(var(--v)*(100% - var(--th)))}
 .pg-fader[data-look=flat_line] .pg-fthumb{border-radius:50%;background:var(--ink);box-shadow:0 0 0 calc(2.5*var(--u)) var(--face)}
 .pg-fader[data-look=flat_line]:is(:hover,.is-drag,[data-state=hover],[data-state=active]) .pg-fthumb{background:var(--c-ind)}
+/* Pangea patch: a stepped fader's ticks (decision 153), one for each value, beside the slot; the thumb's centre stops on each */
+.pg-fticks{inset:0;pointer-events:none}
+.pg-fticks b{position:absolute;left:18%;right:18%;height:calc(1.5*var(--u));margin-bottom:calc(-.75*var(--u));bottom:calc(var(--th)/2 + var(--t)*(100% - var(--th)));background:var(--ink-3,var(--line-2));border-radius:99px}
+.pg-fader[data-orient=h] .pg-fticks b{top:18%;bottom:18%;left:calc(var(--th)/2 + var(--t)*(100% - var(--th)));right:auto;width:calc(1.5*var(--u));height:auto;margin:0 0 0 calc(-.75*var(--u))}
+.pg-fader[data-var=stepped] .pg-fscale{display:none!important}
+/* Pangea patch: a held button (decision 153): one button of the theme's button row, its name on it, no label under it */
+.pg-segc[data-mom]>.pg-lbl{display:none}
+.pg-segc[data-mom]{justify-content:center}
+.pg-segc[data-mom] .pg-hit{width:100%}
+.pg-segc[data-mom] .pg-seg-i{display:flex;align-items:center;justify-content:center}
+.pg-segc[data-mom] .pg-chip{display:none}
 .pg-fader[data-var=bipolar] .pg-ftrack::before{content:"";position:absolute;left:20%;right:20%;top:50%;height:calc(1.5*var(--u));margin-top:calc(-.75*var(--u));background:var(--ink)}
 .pg-fader[data-var=bipolar][data-orient=h] .pg-ftrack::before{top:20%;bottom:20%;left:50%;right:auto;height:auto;width:calc(1.5*var(--u));margin:0 0 0 calc(-.75*var(--u))}
 .pg-fader[data-look=channel_strip] .pg-fslot{width:calc(5*var(--u));margin-left:calc(-2.5*var(--u));background:var(--well);box-shadow:0 0 0 calc(1*var(--u)) var(--line-2)}
@@ -211,6 +224,69 @@
 .pg-switch[data-look=lit_button][data-mom] .pg-sw i{inset:calc(5*var(--u)*var(--k));height:auto;border-radius:50%;background:none;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-2)}
 .pg-switch[data-look=lit_button][data-mom].is-on .pg-sw i{background:none;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--on-acc)}
 .pg-switch:is(.is-press,[data-state=active]) .pg-sw{transform:translateY(calc(1*var(--u)))}
+/* Pangea patch: a range slider (decision 160): a flat track, the stretch between the two handles in the accent, each handle the material's own thumb */
+.pg-range{--len:calc(150*var(--u));--th:calc(13*var(--u))}.pg-range[data-size=s]{--len:calc(108*var(--u))}.pg-range[data-size=l]{--len:calc(212*var(--u))}
+.pg-rtr{width:var(--len);height:calc(28*var(--u));cursor:ew-resize}
+.pg-rtr i{position:absolute;display:block}
+.pg-rslot{left:0;right:0;top:50%;height:calc(3*var(--u));margin-top:calc(-1.5*var(--u));border-radius:99px;background:var(--line-2)}
+.pg-rfill{top:50%;height:calc(3*var(--u));margin-top:calc(-1.5*var(--u));border-radius:99px;background:var(--c-ind);left:calc(var(--th)/2 + var(--lo)*(100% - var(--th)));width:calc((var(--hi) - var(--lo))*(100% - var(--th)))}
+.pg-rthumb{top:50%;width:var(--th);height:var(--th);margin-top:calc(var(--th)/-2);left:calc(var(--lo)*(100% - var(--th)));border-radius:50%;background:var(--thumb-bg);box-shadow:var(--thumb-sh),0 0 0 calc(2.5*var(--u)) var(--face)}
+.pg-rthumb[data-s="1"]{left:calc(var(--hi)*(100% - var(--th)))}
+.pg-range:is(:focus-visible,.is-drag) .pg-rthumb.is-act{background:var(--c-ind)}
+.pg-range[data-look=channel_strip] .pg-rthumb{border-radius:var(--r1);width:calc(10*var(--u));height:calc(20*var(--u));margin-top:calc(-10*var(--u))}
+.pg-range[data-look=channel_strip] .pg-rslot{height:calc(5*var(--u));margin-top:calc(-2.5*var(--u));background:var(--well)}
+.pg-ctl.pg-range:is(:hover,[data-state=hover]) .pg-rthumb{box-shadow:var(--thumb-sh),0 0 0 calc(2.5*var(--u)) var(--face),0 0 0 calc(4*var(--u)) var(--line-2)}
+.pg-range .pg-chip{display:none}.pg-range:is(:hover,.is-drag,[data-state=hover],[data-state=active])>.pg-hit>.pg-chip{display:block}
+/* Pangea patch: a status light (decision 160): a lamp lit by the sound, in the accent with its glow */
+.pg-lamp{display:flex;align-items:center;justify-content:center;flex:1;width:100%}
+.pg-lamp i{display:block;width:calc(18*var(--u));height:calc(18*var(--u));border-radius:50%;background:var(--well);box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--line-2),0 0 0 calc(3*var(--u)) var(--face),0 0 0 calc(4*var(--u)) var(--line-2)}
+.pg-meter[data-size=l] .pg-lamp i{width:calc(24*var(--u));height:calc(24*var(--u))}
+.pg-meter[data-look=status_light].is-on .pg-lamp i{background:var(--c-ind,var(--acc));box-shadow:inset 0 0 0 calc(1.5*var(--u)) color-mix(in oklab,var(--acc),white 30%),0 0 0 calc(3*var(--u)) var(--face),0 0 0 calc(4*var(--u)) var(--line-2),0 0 calc(14*var(--u)) var(--glow)}
+/* Pangea patch: decision 155's components, from each material's own button, knob and thumb tokens so every theme draws them */
+/* a round push button: a cap that sinks and lights while held */
+.pg-pb{all:unset;position:relative;display:block;cursor:pointer;width:calc(34*var(--u)*var(--k));height:calc(34*var(--u)*var(--k));margin:calc(4*var(--u)*var(--k)) 0;border-radius:50%;background:var(--btn-bg);box-shadow:0 0 0 calc(1.5*var(--u)) var(--btn-bd),0 calc(3*var(--u)) 0 var(--shade),var(--btn-sh);transition:transform .05s,box-shadow .05s}
+.pg-pb i{position:absolute;inset:calc(9*var(--u)*var(--k));border-radius:50%;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-3)}
+.pg-push[data-size=l] .pg-pb{width:calc(44*var(--u));height:calc(44*var(--u))}
+.pg-push.is-on .pg-pb{background:var(--c-ind);transform:translateY(calc(2.5*var(--u)));box-shadow:0 0 0 calc(1.5*var(--u)) var(--c-ind),0 calc(.5*var(--u)) 0 var(--shade)}
+.pg-push.is-on .pg-pb i{box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--on-acc)}
+.pg-ctl:is(:hover,[data-state=hover]) .pg-pb{outline:calc(1.5*var(--u)) solid var(--line-2);outline-offset:calc(3*var(--u))}
+/* a spring-loaded switch: the flip switch, with a spring mark where its lamp is */
+.pg-switch[data-spring] .pg-sw::before{width:calc(9*var(--u)*var(--k));height:calc(4*var(--u)*var(--k));margin-left:calc(-4.5*var(--u)*var(--k));border-radius:0;background:repeating-linear-gradient(90deg,var(--ink-3) 0 calc(1*var(--u)),transparent calc(1*var(--u)) calc(2*var(--u)));box-shadow:none}
+.pg-switch[data-spring].is-on .pg-sw::before{background:repeating-linear-gradient(90deg,var(--c-ind) 0 calc(1*var(--u)),transparent calc(1*var(--u)) calc(2*var(--u)));box-shadow:none}
+/* a pad: a square that lights while pressed */
+.pg-pd{all:unset;display:block;cursor:pointer;width:calc(40*var(--u)*var(--k));height:calc(40*var(--u)*var(--k));border-radius:var(--r2);background:var(--btn-bg);box-shadow:0 0 0 calc(1.5*var(--u)) var(--btn-bd),var(--btn-sh)}
+.pg-pad[data-size=m] .pg-pd{width:calc(54*var(--u));height:calc(54*var(--u))}
+.pg-pad[data-size=l] .pg-pd{width:calc(74*var(--u));height:calc(74*var(--u))}
+.pg-pad.is-on .pg-pd{background:var(--c-ind);box-shadow:0 0 0 calc(1.5*var(--u)) var(--c-ind),0 0 calc(14*var(--u)) var(--glow)}
+.pg-ctl:is(:hover,[data-state=hover]) .pg-pd{outline:calc(1.5*var(--u)) solid var(--line-2);outline-offset:calc(3*var(--u))}
+/* a three-way switch: the flip switch's housing with three lever positions, the names beside it */
+.pg-3w-h{display:flex;align-items:center;gap:calc(8*var(--u))}
+.pg-3w .pg-sw{position:relative;display:block;cursor:pointer;width:calc(26*var(--u));height:calc(44*var(--u));border-radius:var(--r3)}
+.pg-3w .pg-sw::after{content:"";position:absolute;left:50%;top:50%;width:calc(22*var(--u));height:calc(22*var(--u));margin:calc(-11*var(--u)) 0 0 calc(-11*var(--u));border-radius:50%;background:var(--knob-bg);box-shadow:0 0 0 calc(1*var(--u)) var(--knob-bd),var(--drop)}
+.pg-3w .pg-sw i{left:50%;top:50%;width:calc(8*var(--u));height:calc(19*var(--u));margin-left:calc(-4*var(--u));border-radius:99px;background:var(--thumb-bg);box-shadow:var(--thumb-sh);z-index:1;transform-origin:50% 0}
+.pg-3w[data-pos="0"] .pg-sw i{transform:rotate(180deg)}
+.pg-3w[data-pos="1"] .pg-sw i{height:calc(10*var(--u));transform:translateY(-50%)}
+.pg-3w-ns{display:flex;flex-direction:column;justify-content:space-between;height:calc(44*var(--u))}
+.pg-3w-ns b,.pg-sl-ns b{all:unset;cursor:pointer;font:var(--lw) var(--t-label)/1 var(--f-ui);letter-spacing:var(--trk);color:var(--ink-3);white-space:nowrap}
+.pg-3w-ns b.is-sel,.pg-sl-ns b.is-sel{color:var(--c-ind);font-weight:700}
+/* a slide switch: a small sideways track and thumb, each position named under it */
+.pg-sl-h{display:flex;flex-direction:column;align-items:center;gap:calc(5*var(--u));width:100%}
+.pg-sl{all:unset;position:relative;display:block;cursor:pointer;width:calc(20*var(--u)*var(--n,2) + 8*var(--u));max-width:100%;height:calc(16*var(--u));border-radius:var(--r1);background:var(--well);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line-2)}
+.pg-slide[data-n="2"] .pg-sl{width:calc(44*var(--u))}.pg-slide[data-n="3"] .pg-sl{width:calc(62*var(--u))}
+.pg-sl i{position:absolute;top:calc(2*var(--u));bottom:calc(2*var(--u));width:calc(18*var(--u));left:calc(2*var(--u) + var(--sp,0)*(100% - 22*var(--u)));border-radius:calc(var(--r1) * .7);background:var(--thumb-bg);box-shadow:var(--thumb-sh);transition:left .06s}
+.pg-slide.is-on .pg-sl i,.pg-slide[data-n="3"] .pg-sl i{background:var(--c-ind)}
+.pg-slide[data-n="3"]:not(.is-on) .pg-sl i{background:var(--thumb-bg)}
+.pg-sl-ns{display:flex;justify-content:space-between;width:100%}
+.pg-slide[data-n="2"] .pg-sl-ns{width:calc(64*var(--u));max-width:100%}
+/* a button column: named buttons stacked upright, one lit */
+.pg-col-h{display:flex;flex-direction:column;align-items:stretch;gap:calc(2*var(--u));width:100%;padding:calc(2*var(--u));border-radius:var(--r2);background:var(--field);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line-2)}
+.pg-col-i{all:unset;display:flex;align-items:center;gap:calc(6*var(--u));padding:0 calc(6*var(--u));height:calc(18*var(--u));border-radius:var(--r1);cursor:pointer;font:var(--lw) var(--t-label)/1 var(--f-ui);letter-spacing:.03em;color:var(--ink);white-space:nowrap;overflow:hidden}
+.pg-col[data-size=l] .pg-col-i{height:calc(22*var(--u))}.pg-col[data-size=s] .pg-col-i{height:calc(16*var(--u))}
+.pg-col-i span{overflow:hidden;text-overflow:ellipsis}
+.pg-col-i i{flex:none;width:calc(7*var(--u));height:calc(7*var(--u));border-radius:50%;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-3)}
+.pg-col-i:hover{background:var(--line)}
+.pg-col-i.is-on{background:var(--c-ind);color:var(--on-acc);font-weight:700}
+.pg-col-i.is-on i{background:var(--on-acc);box-shadow:none}
 .pg-seg{display:flex;width:100%;padding:calc(2*var(--u));gap:calc(2*var(--u));border-radius:var(--r2);background:var(--field);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line-2)}
 .pg-seg-i{all:unset;flex:1;min-width:0;text-align:center;font:var(--lw) var(--t-label)/1 var(--f-ui);letter-spacing:.03em;color:var(--ink);padding:calc(6*var(--u)*var(--k)) calc(2*var(--u));border-radius:var(--r1);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg-seg-i:hover,.pg-ctl[data-state=hover] .pg-seg-i:first-child{background:var(--line)}
@@ -325,6 +401,19 @@
 .pg-st-lg{font-style:normal;margin-left:calc(10*var(--u));color:var(--ink-2);text-transform:none;letter-spacing:0}
 .pg-st-lg i{display:inline-block;width:calc(10*var(--u));height:calc(4*var(--u));margin:0 calc(4*var(--u)) 0 calc(8*var(--u));border-radius:99px;background:var(--hl);vertical-align:middle}.pg-st-lg i.s{background:var(--ink)}
 .pg-steps[data-state=disabled] .pg-st-ph{display:none}
+/* Pangea patch: the note pattern (decision 174): names, octave marks, a tie line and the rest and tie switches under the step bars, in the theme's own tokens; a sharp's step has a faint band behind its bar. */
+.pg-notes .pg-st-v{touch-action:none}.pg-notes .pg-st-v:focus-visible{outline:calc(2*var(--u)) solid var(--hl);outline-offset:calc(1*var(--u))}
+.pg-notes .pg-st.is-blk .pg-st-v::before{content:"";position:absolute;inset:0;background:var(--ink);opacity:.09;pointer-events:none}
+.pg-ns-zero{position:absolute;left:0;right:0;height:calc(1*var(--u));background:var(--ink);opacity:.3;pointer-events:none}
+.pg-ns-nm{display:block;height:calc(12*var(--u));font:700 var(--t-foot)/1 var(--f-ui);text-align:center;white-space:nowrap;color:var(--ink);text-transform:none;letter-spacing:0}
+.pg-ns-oc{display:block;height:calc(8*var(--u));font:600 calc(var(--t-foot)*.78)/1 var(--f-ui);text-align:center;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pg-ns-tl{display:block;height:calc(4*var(--u));margin:0 calc(-50% - 1.5*var(--u)) 0 50%;border-radius:99px}
+.pg-st.is-tied .pg-ns-tl{background:var(--acc)}.pg-st:last-child .pg-ns-tl{margin-right:0}
+.pg-ns-sw{display:block;height:calc(14*var(--u));padding:0;border:0;border-radius:var(--r1);background:var(--field);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line-2);font:700 calc(var(--t-foot)*.8)/1 var(--f-ui);color:var(--ink-2);cursor:pointer}
+.pg-ns-sw.is-on{background:var(--acc);box-shadow:none;color:var(--on-acc,#fff)}.pg-ns-sw:focus-visible{outline:calc(2*var(--u)) solid var(--hl);outline-offset:calc(1*var(--u))}
+.pg-notes .pg-st.is-rest .pg-st-v i{opacity:.28}.pg-notes .pg-st.is-rest :is(.pg-ns-nm,.pg-ns-oc){opacity:.4}
+.pg[data-layout=side_columns] .pg-strip{padding:calc(6*var(--u)) calc(18*var(--u)) calc(8*var(--u))}
+.pg[data-material=pangea] .pg-notes .pg-st.is-play .pg-st-v::after{bottom:0}
 
 /* ---------- group frames ---------- */
 .pg-group{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:var(--r2)}
@@ -345,6 +434,8 @@
 .pg-group[data-frame=block]{border-top:calc(2*var(--u)) solid var(--ink);border-radius:0}
 .pg-group[data-frame=block]>.pg-g-t{padding:0}
 .pg-group[data-frame=block]>.pg-g-t span{background:var(--ink);color:var(--face);padding:calc(5*var(--u)) calc(8*var(--u))}
+/* Pangea patch (decision 162): a section with no name (side columns' row of knobs) draws no empty label */
+.pg-group[data-frame=block]>.pg-g-t span:empty{display:none}
 .pg-group[data-frame=window]{background:var(--screen-c);box-shadow:inset 0 calc(1*var(--u)) calc(2*var(--u)) var(--shade-2),0 calc(1*var(--u)) 0 var(--lift-2);border-radius:var(--r3)}
 .has-art .pg-legible{background:color-mix(in srgb,var(--face) 90%,transparent);border-radius:var(--r3)}
 .has-art .pg-foot.pg-legible{border-radius:0}
@@ -553,11 +644,14 @@
 text.pg-cm-home{fill:var(--hl)}text.pg-cm-departure{fill:var(--ink-2);stroke:none}text.pg-cm-tension{fill:var(--acc)}
 .pg-cm-node.is-now .pg-cm-num,.pg-cm-node.is-now .pg-cm-name,.pg-cm-node.is-now .pg-cm-home,.pg-cm-node.is-now .pg-cm-tension{fill:var(--face)}
 .pg-cm-node.is-now .pg-cm-departure{stroke:var(--face)}
-.pg-cm-mid{fill:var(--well);stroke:var(--line-2)}
+.pg-cm-mid{fill:var(--face);stroke:var(--line-2)}
 .pg-cm-chord{font-size:18px;font-weight:500;fill:var(--ink);text-anchor:middle}
 .pg-cm-notes{font-size:10px;letter-spacing:2px;fill:var(--ink-2);text-anchor:middle}
 .pg-cm-job{font-size:9px;letter-spacing:2px}.pg-cm-out{fill:var(--ink-3)}
-.pg-roll-c{display:block;width:100%;height:calc(var(--rh,118)*var(--u));min-height:60px;border-radius:var(--r2);background:var(--well)}
+.pg-roll-c{--roll-ink:var(--ink-2);display:block;width:100%;height:calc(var(--rh,118)*var(--u));min-height:60px;border-radius:var(--r2);background:var(--face);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line)}
+.pg[data-material=felt] .pg-roll-c{--roll-ink:var(--ink-3)}
+/* Pangea patch (decision 162): the step bar's track on a light theme is a light well, as its faders' slots are */
+.pg[data-variant=light] .pg-fader[data-look=bar] .pg-fslot{background:color-mix(in oklab,var(--line),var(--c-ind) 14%)}
 .pg-roll[data-size=m]{--rh:150}.pg-roll[data-size=l]{--rh:200}
 /* side_columns: a column at each side, the stage and the other sections in the middle, the variation along the foot */
 .pg[data-layout=side_columns] .pg-top{padding:calc(20*var(--u)) calc(34*var(--u)) 0}
@@ -582,3 +676,153 @@ text.pg-cm-home{fill:var(--hl)}text.pg-cm-departure{fill:var(--ink-2);stroke:non
 .pgx-cell{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:22px}
 .pgx-cap{font:500 9.5px/1.2 ui-monospace,Menlo,monospace;color:var(--ink-2);white-space:nowrap}
 .pgx-cell.pgx-open{padding-bottom:96px}
+/* Pangea patch: a grid bound to real controls (a pattern): no on and off toggle, every bar in the accent, the step playing lit on its bar. */
+.pg-steps[data-bound] .pg-st-p{display:none}.pg-steps[data-bound] .pg-st-v i{background:var(--acc)}.pg-steps[data-bound] .pg-st.is-play .pg-st-v{box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--hl)}.pg-steps[data-bound] .pg-st.is-play .pg-st-v i{background:var(--hl)}
+/* Pangea patch: the More drawer (decision 156): a closed strip at the foot of the panel with the section's name and its controls' values; a press opens its controls below it. */
+.pg-drawer{position:relative;z-index:1;margin:calc(4*var(--u)) calc(12*var(--u)) calc(4*var(--u));border-radius:var(--r2);background:color-mix(in oklab,var(--face),var(--away) 10%)}
+.pg-drawer-bar{display:flex;align-items:center;gap:calc(10*var(--u));width:100%;min-height:calc(30*var(--u));padding:0 calc(12*var(--u));border:0;border-radius:var(--r2);background:none;color:var(--ink);font:500 var(--t-foot)/1.2 var(--f-ui);cursor:pointer;text-align:left}
+.pg-drawer-bar:focus-visible{outline:calc(2*var(--u)) solid var(--acc);outline-offset:calc(-2*var(--u))}
+.pg-drawer-name{flex:none;font:700 var(--t-section)/1 var(--f-ui);letter-spacing:.12em;text-transform:uppercase}
+.pg-drawer-vals{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}
+.pg-drawer-arrow{flex:none;width:calc(8*var(--u));height:calc(8*var(--u));margin:0 calc(2*var(--u)) calc(4*var(--u)) 0;border:solid var(--ink);border-width:0 calc(2*var(--u)) calc(2*var(--u)) 0;transform:rotate(45deg);transition:transform .15s}
+.pg-drawer.is-open .pg-drawer-arrow{transform:rotate(-135deg);margin:calc(4*var(--u)) calc(2*var(--u)) 0 0}
+.pg-drawer-body{display:none;padding:0 calc(4*var(--u)) calc(8*var(--u))}
+.pg-drawer-page{grid-area:1/1;display:grid;grid-auto-rows:calc(8*var(--u));align-content:start}
+.pg-drawer.is-open .pg-drawer-body{display:block}
+.pg-drawer.is-open .pg-drawer-vals{visibility:hidden}
+/* Pangea patch: the two modern looks (decision 157). dark_glass: near black with a warm cast of the accent, no texture, hairline cards, and value arcs and lit states that glow. bold_flat: a flat saturated ground, no texture, rounded cards and fields with no edge, thick value arcs, pills for switches and menus. */
+.pg[data-material=dark_glass],.pg[data-material=dark_glass] :is(.pg-on-face,.pg-on-bg,.pg-on-screen,.pg-on-accent){
+--face-bg:radial-gradient(120% 90% at 82% 18%,color-mix(in oklab,var(--face),var(--acc) 9%) 0,var(--face) 58%);--tex-o:0;
+--btn-bg:color-mix(in oklab,var(--face),white 7%);--btn-bd:var(--line);--btn-sh:0 0 0 0 transparent;
+--thumb-bg:var(--acc);--thumb-mark:var(--face);--thumb-sh:0 0 calc(8*var(--u)) var(--glow);
+--knob-bg:color-mix(in oklab,var(--face),white 5%);--knob-bd:var(--line);--drop:0 0 0 0 transparent;--bevel:inset 0 0 0 calc(1*var(--u)) var(--line);--bezel:var(--line);--frame-hi:transparent;--frame-lo:var(--line)}
+.pg[data-material=dark_glass] .pg-win{background:radial-gradient(120% 90% at 82% 24%,color-mix(in oklab,var(--bg),var(--accent) 12%) 0,var(--bg) 60%)}
+.pg[data-material=dark_glass] .pg-group[data-frame=card],.pg[data-material=dark_glass] .pg-drawer{background:color-mix(in oklab,var(--face),white 4%);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line);border-radius:calc(10*var(--u))}
+.pg[data-material=dark_glass] .pg-knob .pg-arc{filter:drop-shadow(0 0 calc(3*var(--u)) var(--glow))}
+.pg[data-material=dark_glass] .pg-switch[data-look=lit_button].is-on .pg-sw{box-shadow:0 0 calc(12*var(--u)) var(--glow)}
+.pg[data-material=dark_glass] .pg-steps[data-bound] .pg-st-v i{box-shadow:0 0 calc(10*var(--u)) var(--glow)}
+.pg[data-material=bold_flat],.pg[data-material=bold_flat] :is(.pg-on-face,.pg-on-bg,.pg-on-screen,.pg-on-accent){
+--face-bg:var(--face);--tex-o:0;--r2:calc(6*var(--u));--r3:calc(10*var(--u));
+--btn-bg:var(--field);--btn-bd:transparent;--btn-sh:0 0 0 0 transparent;
+--thumb-bg:var(--acc);--thumb-mark:var(--face);--thumb-sh:0 0 0 0 transparent;
+--knob-bg:var(--field);--knob-bd:transparent;--drop:0 0 0 0 transparent;--bevel:0 0 0 0 transparent;--bezel:var(--field);--frame-hi:transparent;--frame-lo:transparent}
+.pg[data-material=bold_flat] .pg-group[data-frame=card],.pg[data-material=bold_flat] .pg-drawer{background:var(--field);box-shadow:none;border-radius:calc(10*var(--u))}
+.pg[data-material=bold_flat] .pg-knob[data-look=flat_ring] .pg-trk,.pg[data-material=bold_flat] .pg-knob[data-look=flat_ring] .pg-arc:not(.pg-arc--thin){stroke-width:10}
+.pg[data-material=bold_flat] .pg-seg,.pg[data-material=bold_flat] .pg-seg-i,.pg[data-material=bold_flat] .pg-switch[data-look=lit_button] .pg-sw,.pg[data-material=bold_flat] .pg-dd{border-radius:calc(99*var(--u))}
+.pg[data-material=bold_flat] .pg-seg{box-shadow:none}
+.pg[data-material=bold_flat] .pg-dd{background:color-mix(in oklab,var(--field),white 8%)}
+.pg[data-material=bold_flat] .pg-st-v{border-radius:calc(6*var(--u));box-shadow:none}.pg[data-material=bold_flat] .pg-st-v i{border-radius:calc(4*var(--u))}
+/* Pangea patch: the trace meter (decision 134): a strip in the screen colour with the last values as one line in the accent. */
+.pg-trace{--tw:calc(224*var(--u));--th:calc(44*var(--u));width:var(--tw);height:var(--th);border-radius:var(--r2);background:var(--face);box-shadow:inset 0 0 0 calc(1*var(--u)) var(--line);overflow:hidden}
+.pg-meter[data-size=s] .pg-trace{--tw:calc(160*var(--u));--th:calc(36*var(--u))}.pg-meter[data-size=l] .pg-trace{--tw:calc(320*var(--u));--th:calc(48*var(--u))}
+/* Pangea patch: a trace as the hero (decision 137): the full row wide, taller than any meter. */
+.pg-meter[data-size=hero]{width:100%}.pg-meter[data-size=hero] .pg-trace{--tw:100%;--th:calc(88*var(--u));width:100%}.pg-meter[data-size=hero] .pg-trace-line{stroke-width:calc(2*var(--u))}
+.pg-trace svg{display:block;width:100%;height:100%}
+.pg-trace-line{fill:none;stroke:var(--acc);stroke-width:calc(1.5*var(--u));vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.pg[data-material=dark_glass] .pg-trace-line{filter:drop-shadow(0 0 calc(3*var(--u)) var(--glow))}
+/* Pangea patch: the Sync pill under a tempo group's knob (decision 141): lit while the knob steps the host's note values. */
+.pg-sync{flex:none;align-self:center;margin-top:calc(4*var(--u));padding:calc(1.5*var(--u)) calc(7*var(--u));border-radius:999px;background:var(--btn-bg);color:var(--btn-ink);box-shadow:0 0 0 calc(1*var(--u)) var(--btn-bd);font:var(--lw) var(--t-foot)/1.3 var(--f-ui);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;user-select:none}
+.pg-sync.is-on{background:var(--c-ind);color:var(--on-acc);box-shadow:0 0 0 calc(1*var(--u)) var(--c-ind)}
+
+/* Pangea patch: the Pangea theme (decision 144), as the reel template of 28 November 2026 draws it
+   (Drive 03 Design/Pangea reel template 28 Nov 2026): material pangea. Ink, sand and two greys do
+   everything; coral only for what is live (playhead, a knob being turned, the bypass while on, a
+   trace's moving dot). Its tokens are set on .pg-win, because P.theme writes the root's inline. */
+.pg[data-material=pangea] .pg-win{
+  --sand:#ECE4D8;--face-pz:#E2D9CC;--ink-pz:#1C1C1C;--grey-pz:#BBB6AC;--track-pz:#B5AEA2;--coral:#E0643C;--slot:#EDE6DA;--slot-bd:#D3CABC;--cream:#EDE6DA;
+  --bg:var(--face-pz);--face-c:var(--face-pz);--face:var(--face-pz);--ink-face:var(--ink-pz);--ink-bg:var(--ink-pz);--ink:var(--ink-pz);
+  --acc-face:var(--ink-pz);--acc-bg:var(--ink-pz);--acc:var(--ink-pz);--hl-face:var(--coral);--hl-bg:var(--coral);--hl:var(--coral);
+  --screen-c:var(--ink-pz);--ink-screen:var(--cream);--trace:var(--cream);--trace-2:var(--coral);
+  --line:var(--slot-bd);--line-2:var(--ink-pz);--field:var(--slot);--well:var(--ink-pz);
+  background:var(--face-pz);border-radius:calc(18*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-pz),0 calc(10*var(--u)) calc(28*var(--u)) rgba(28,28,28,.12);overflow:hidden}
+.pg[data-material=pangea] .pg-face{background:transparent}
+.pg[data-material=pangea] .pg-face.pg-mat::before{display:none}
+
+/* The name as the reel sets it: a large display serif on the panel itself, no header strip. */
+.pg[data-material=pangea] .pg-hdr{background:transparent;box-shadow:none;height:calc(76*var(--u));padding:calc(18*var(--u)) calc(30*var(--u)) 0}
+.pg[data-material=pangea] .pg-hdr-name{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:calc(34*var(--u));letter-spacing:-.01em;text-transform:none;color:var(--ink-pz)}
+.pg[data-material=pangea] .pg-byp-word{display:none}
+/* The bypass: an ink ring with a coral dot while the plugin is on; empty while bypassed. */
+.pg[data-material=pangea] .pg-hdr .pg-byp{width:calc(26*var(--u));height:calc(26*var(--u));background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-pz)}
+.pg[data-material=pangea] .pg-hdr .pg-byp i{display:none}
+.pg[data-material=pangea] .pg-hdr .pg-byp::after{content:"";position:absolute;left:50%;top:50%;width:36%;height:36%;margin:-18% 0 0 -18%;border-radius:50%;background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--grey-pz)}
+.pg[data-material=pangea] .pg-hdr .pg-byp.is-on{background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-pz)}
+.pg[data-material=pangea] .pg-hdr .pg-byp.is-on::after{background:var(--coral);box-shadow:none}
+
+/* Sections: a spaced mono label and space, no boxes, no rules. */
+.pg[data-material=pangea] .pg-group{background:transparent!important;box-shadow:none!important}
+.pg[data-material=pangea] .pg-g-t{box-shadow:none!important;padding:0 calc(2*var(--u));font-weight:500;letter-spacing:.24em;color:var(--ink-pz)}
+.pg[data-material=pangea] .pg-g-t::before,.pg[data-material=pangea] .pg-g-t::after{display:none!important}
+.pg[data-material=pangea] .pg-lbl{font-weight:500;letter-spacing:.2em;color:var(--ink-pz)}
+.pg[data-material=pangea] .pg-foot{letter-spacing:.02em}
+
+/* Knobs: an ink disc with a faint inner ring, a thin warm-grey track apart from it, an ink value arc and
+   a short cream pointer. No ticks, no metal. Coral only while it is turned or has focus. */
+.pg[data-material=pangea] .pg-knob .pg-trk{stroke:var(--track-pz);stroke-width:3.2;stroke-linecap:round}
+.pg[data-material=pangea] .pg-knob .pg-arc,.pg[data-material=pangea] .pg-knob .pg-arc:not(.pg-arc--thin){stroke:var(--ink-pz);stroke-width:3.6;stroke-linecap:round}
+.pg[data-material=pangea] .pg-knob .pg-glowarc{display:none}
+.pg[data-material=pangea] .pg-knob .pg-cap{display:block;inset:17%;border-radius:50%;background:var(--ink-pz);box-shadow:none}
+.pg[data-material=pangea] .pg-knob .pg-cap::after{content:"";position:absolute;inset:10%;border-radius:50%;background:none;box-shadow:inset 0 0 0 calc(1*var(--u)) rgba(237,230,218,.14)}
+.pg[data-material=pangea] .pg-knob .pg-rot{--pt:22%;--pl:15%;--pw:calc(4.5*var(--u)*var(--k));--pc:var(--cream)}
+.pg[data-material=pangea] .pg-knob .pg-scale{overflow:visible}
+.pg[data-material=pangea] .pg-knob:is(.is-drag,[data-state=active],:focus-visible) .pg-arc{stroke:var(--coral)}
+.pg[data-material=pangea] .pg-knob[data-state=disabled] .pg-cap{background:#9C968C}
+.pg[data-material=pangea] .pg-knob[data-state=disabled] .pg-arc{stroke:#9C968C}
+.pg[data-material=pangea] .pg-knob .pg-tk{display:none}
+
+/* Steps: tall rounded slots; the value is a grey bar, an accent step an ink bar; the playhead a coral line. */
+.pg[data-material=pangea] .pg-st-v{background:var(--slot);box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--slot-bd);border-radius:calc(9*var(--u));overflow:hidden}
+.pg[data-material=pangea] .pg-st-v i{left:calc(5*var(--u));right:calc(5*var(--u));bottom:calc(5*var(--u));height:calc(var(--sv)*(100% - 10*var(--u)));border-radius:calc(6*var(--u));background:var(--grey-pz)}
+.pg[data-material=pangea] .pg-st.is-on .pg-st-v i{background:var(--ink-pz)}
+.pg[data-material=pangea] .pg-st-p{border-radius:99px;background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--slot-bd)}
+.pg[data-material=pangea] .pg-st.is-on .pg-st-p{background:var(--ink-pz);box-shadow:none}
+.pg[data-material=pangea] .pg-st-n{color:var(--ink-pz);font-weight:500}
+.pg[data-material=pangea] .pg-st:not(:nth-child(4n+2)) .pg-st-n{visibility:hidden}
+.pg[data-material=pangea] .pg-st.is-play .pg-st-p{outline:none}
+.pg[data-material=pangea] .pg-st.is-play .pg-st-v{overflow:visible}
+.pg[data-material=pangea] .pg-st.is-play .pg-st-v::after{content:"";position:absolute;left:50%;top:calc(-8*var(--u));bottom:calc(-8*var(--u));width:calc(2.5*var(--u));margin-left:calc(-1.25*var(--u));background:var(--coral);z-index:2}
+.pg[data-material=pangea] .pg-st.is-play .pg-st-n{color:var(--coral)}
+
+/* Display wells: solid ink with a cream line; the moving dot is coral. */
+.pg[data-material=pangea] .pg-trace,.pg[data-material=pangea] .pg-scr{background:var(--ink-pz)!important;box-shadow:none!important;border-radius:calc(10*var(--u))}
+.pg[data-material=pangea] .pg-on-screen{--face:var(--ink-pz);--ink:var(--cream);--acc:var(--cream);--hl:var(--coral)}
+
+/* Switches and menus: ink outlines, ink fill for the chosen state. */
+.pg[data-material=pangea] .pg-seg{background:transparent;box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--ink-pz);border-radius:calc(9*var(--u));padding:0;gap:0;overflow:hidden}
+.pg[data-material=pangea] .pg-seg-i{border-radius:0}
+.pg[data-material=pangea] .pg-seg-i.is-on{background:var(--ink-pz);color:var(--cream);font-weight:500}
+.pg[data-material=pangea] .pg-dd{background:var(--slot);box-shadow:0 0 0 calc(1.5*var(--u)) var(--ink-pz);border-radius:calc(9*var(--u))}
+.pg[data-material=pangea] .pg-switch[data-look=lit_button] .pg-sw{width:calc(44*var(--u)*var(--k));height:calc(24*var(--u)*var(--k));border-radius:99px;background:transparent;box-shadow:0 0 0 calc(1.5*var(--u)) var(--ink-pz)}
+.pg[data-material=pangea] .pg-switch[data-look=lit_button] .pg-sw i{left:calc(5*var(--u)*var(--k));right:auto;top:50%;width:calc(14*var(--u)*var(--k));height:calc(14*var(--u)*var(--k));margin-top:calc(-7*var(--u)*var(--k));border-radius:50%;background:var(--ink-pz)}
+.pg[data-material=pangea] .pg-switch[data-look=lit_button].is-on .pg-sw{background:var(--ink-pz)}
+.pg[data-material=pangea] .pg-switch[data-look=lit_button].is-on .pg-sw i{left:auto;right:calc(5*var(--u)*var(--k));background:var(--cream)}
+/* The More drawer: no band, a hairline above, as the template's footer row. */
+.pg[data-material=pangea] .pg-drawer{background:transparent;border-radius:0;box-shadow:inset 0 calc(1*var(--u)) 0 var(--slot-bd);margin-left:calc(30*var(--u));margin-right:calc(30*var(--u))}
+.pg[data-material=pangea] .pg-drawer-bar{padding-left:0;padding-right:0}
+.pg[data-material=pangea] .pg-drawer-name{font-weight:500;letter-spacing:.24em}
+
+/* Pangea patch: a theme never changes the fit (decision 144). The hero knob style draws every knob
+   large (96, 152 and 232 units); only the hero itself keeps them. A knob in the hero look takes a knob's
+   room (pangea.js marks it data-inline) and draws the look at a knob's size, so a theme never adds a page. */
+.pg-knob[data-look=hero][data-inline][data-size=s]{--d:calc(36*var(--u))}
+.pg-knob[data-look=hero][data-inline][data-size=m]{--d:calc(54*var(--u))}
+.pg-knob[data-look=hero][data-inline][data-size=l]{--d:calc(80*var(--u))}
+/* Pangea patch: units (decision 165). A unit's column names it beside a dot of its colour, with a hairline of it along the top; its handle on the curve is ringed in the same colour. */
+.pg-unit>.pg-g-t span::before{content:'';display:inline-block;width:calc(8*var(--u));height:calc(8*var(--u));min-width:6px;min-height:6px;border-radius:50%;background:var(--pg-unit,var(--acc));margin-right:calc(6*var(--u));vertical-align:middle}
+.pg-unit::after{content:'';position:absolute;left:calc(10*var(--u));right:calc(10*var(--u));top:0;height:calc(2*var(--u));border-radius:0 0 calc(2*var(--u)) calc(2*var(--u));background:var(--pg-unit,transparent);pointer-events:none}
+.pg-hand.pg-unit-hand{border-color:var(--pg-unit)}
+.pg-hand.pg-unit-hand:is(:hover,.is-hover){background:var(--pg-unit);border-color:var(--pg-unit)}
+.pg-unit>.pg-cells{align-content:start}
+/* Pangea patch: a curve's scales and a unit lit from its handle (decision 166). */
+.pg-ax{position:absolute;z-index:1;pointer-events:none;font:500 var(--t-foot)/1 var(--f-ui);font-variant-numeric:tabular-nums;color:var(--ink);opacity:.5}
+.pg-ax-f{bottom:calc(3*var(--u));transform:translateX(-50%)}
+.pg-ax-d{right:calc(5*var(--u));transform:translateY(-50%)}
+.pg-unit.is-linked{outline:calc(1.5*var(--u)) solid var(--pg-unit,var(--acc));outline-offset:calc(-1.5*var(--u))}
+/* Pangea patch: a run of unit columns kept on one row (decision 167). */
+.pg-unit-row{display:grid;min-width:0}
+
+/* Pangea patch: a pattern of rows (decision 169): the voice selector over the grid, and the flash of a voice whose step plays. */
+.pg-voices{display:flex;flex-direction:column;gap:0}
+.pg-voices .pg-voice-sel .pg-lbl{display:none}
+.pg-voices .pg-seg-i.is-hit:not(.is-on){box-shadow:inset 0 calc(-2*var(--u)) 0 var(--hl,var(--acc));color:var(--hl,var(--ink))}
+.pg-voices .pg-seg-i.is-on.is-hit{filter:brightness(1.2)}

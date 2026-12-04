@@ -3,7 +3,7 @@
 // PANGEA_HOST_DIR pointing there. It drives the plugin's own processor (PangeaHost.h) for each of
 // the three kinds, plays the desktop app's part in the request and response files, and then loads
 // the built VST3 as a DAW does, to see the parameter names reach the host. Pangea's bypass, the
-// parameter after the 128 slots (decision 75), is checked in all three kinds and in the VST3, and
+// parameter after the first 128 slots (decision 75; slots 129 to 256 follow it, decision 175), is checked in all three kinds and in the VST3, and
 // in the web panel: its header bar, its button and the parameter both ways. The list's search and
 // its category menu (decision 85) are checked on the rule's own cases, on the library, and in the window.
 // Pangea's sidechain input (docs/sidechain.md) is checked on its buses, on Kick Duck and Tape
@@ -193,28 +193,44 @@ juce::MemoryBlock effectChecks()
     check (inst != nullptr && inst->name == "Tape Drift" && inst->version == 1, "Tape Drift v1 opens from the module on disk");
     auto* time = slotNamed (p, "Time");
     auto* mix = slotNamed (p, "Mix");
-    // The bank is the first 128 parameters, slots every one. What follows it is no slot.
+    // The bank's first 128 parameters are slots every one; then the bypass, then slots 129 to 256
+    // (decision 175).
     int slotsFirst = 0;
     while (slotsFirst < p.getParameters().size() && dynamic_cast<SlotParameter*> (p.getParameters()[slotsFirst]) != nullptr)
         ++slotsFirst;
-    check (time != nullptr && mix != nullptr && slotsFirst == kSlots, "slots named after its controls (Time is "
-           + (time ? time->paramID : juce::String ("missing")) + ", 128 slots)");
-    check (slotNamed (p, "Slot 128") != nullptr, "unused slots are named Slot N");
-    // After the bank, one more parameter and no other: Pangea's bypass, which no project can take.
+    check (time != nullptr && mix != nullptr && slotsFirst == kFirstSlots, "slots named after its controls (Time is "
+           + (time ? time->paramID : juce::String ("missing")) + ", 128 slots before the bypass)");
+    check (slotNamed (p, "Slot 128") != nullptr && slotNamed (p, "Slot 256") != nullptr, "unused slots are named Slot N, up to Slot 256");
+    // After the first 128, one parameter that is no slot: Pangea's bypass, which no project can take.
+    // Then slots 129 to 256 in order, each with a version hint above the bypass's, so an Audio Unit
+    // lists the bypass 129th as it did before decision 175.
     {
         auto* bypass = dynamic_cast<juce::RangedAudioParameter*> (p.getBypassParameter());
+        const auto& all = p.getParameters();
         int highestSlotHint = 0;
         for (int i = 0; i < slotsFirst; ++i)
-            highestSlotHint = juce::jmax (highestSlotHint, p.getParameters()[i]->getVersionHint());
-        check (p.getParameters().size() == kSlots + 1 && bypass != nullptr && p.getParameters().getLast() == bypass
+            highestSlotHint = juce::jmax (highestSlotHint, all[i]->getVersionHint());
+        bool laterSlots = all.size() == kSlots + 1;
+        int lowestLaterHint = 1 << 30;
+        for (int i = kFirstSlots + 1; laterSlots && i < all.size(); ++i)
+        {
+            auto* s = dynamic_cast<SlotParameter*> (all[i]);
+            laterSlots = s != nullptr && s->getName (100) == SlotParameter::unusedName (i - 1)
+                         && s->paramID == "p" + juce::String (i).paddedLeft ('0', 3);
+            lowestLaterHint = juce::jmin (lowestLaterHint, all[i]->getVersionHint());
+        }
+        check (all.size() == kSlots + 1 && bypass != nullptr && all[kFirstSlots] == bypass
                && dynamic_cast<SlotParameter*> (bypass) == nullptr && bypass == p.bypassParameter()
                && bypass->getParameterID() == pangea::bypass::parameterId && bypass->getName (100) == pangea::bypass::parameterName
                && bypass->getVersionHint() > highestSlotHint && ! p.bypassParameter()->get(),
-               "after the 128 slots comes Pangea's bypass and nothing else: "
+               "after the first 128 slots comes Pangea's bypass: "
                + (bypass != nullptr ? bypass->getParameterID() + ", named " + bypass->getName (100) + ", off, version hint "
                                           + juce::String (bypass->getVersionHint()) + " where the slots have " + juce::String (highestSlotHint)
                                     : juce::String ("missing"))
-               + ", " + juce::String (p.getParameters().size()) + " parameters in all");
+               + ", " + juce::String (all.size()) + " parameters in all");
+        check (laterSlots && bypass != nullptr && lowestLaterHint > bypass->getVersionHint(),
+               "and after the bypass slots 129 to 256 (p129 to p256), each with version hint "
+               + juce::String (lowestLaterHint) + ", above the bypass's");
     }
     const juce::String timeId = time != nullptr ? time->paramID : juce::String();
     setReal (time, 250.0f);
@@ -818,7 +834,7 @@ void bypassChecks()
             const auto values = xml != nullptr && xml->getChildByName ("Values") != nullptr
                                     ? juce::StringArray::fromTokens (xml->getChildByName ("Values")->getAllSubText(), " ", "") : juce::StringArray();
             check (xml != nullptr && xml->getIntAttribute ("bypass", -1) == 1 && values.size() == kSlots,
-                   "the session holds the bypass by name, beside the 128 slots' values");
+                   "the session holds the bypass by name, beside the 256 slots' values");
 
             TestPlayHead headAgain;
             Processor again (HostKind::effect);
@@ -871,15 +887,15 @@ void bypassChecks()
             }
         }
 
-        // No project can take it: the slots are given out among the 128 only.
+        // No project can take it: it is no slot.
         {
             TestPlayHead head;
             auto p = openPlugin (HostKind::effect, head, "test-tape-drift");
             auto* bypass = p->bypassParameter();
             p->load (moduleDirFor ("test-tape-drift", 1), Processor::Mode::swap);
-            check (p->getBypassParameter() == bypass && p->getParameters().getLast() == bypass && bypass->getName (100) == "Bypass"
+            check (p->getBypassParameter() == bypass && p->getParameters()[kFirstSlots] == bypass && bypass->getName (100) == "Bypass"
                    && slotNamed (*p, "Bypass") == nullptr && p->getParameters().size() == kSlots + 1,
-                   "opening and changing versions leaves the bypass as it is: still the last parameter, and no slot");
+                   "opening and changing versions leaves the bypass as it is: still the 129th parameter, and no slot");
         }
     }
 
@@ -1213,22 +1229,23 @@ void vst3Checks (const juce::String& effectPath, const juce::MemoryBlock& state)
         return;
     plugin->enableAllBuses();
     plugin->prepareToPlay (kRate, kBlock);
-    // The host sees the 128 slots, in their order, and then the plugin's own bypass, which it is
-    // told is the bypass. (Before decision 75 the last was a Bypass that JUCE's wrapper added.)
+    // The host sees the first 128 slots, in their order, then the plugin's own bypass, which it is
+    // told is the bypass, then slots 129 to 256 (decision 175). (Before decision 75 the last was a
+    // Bypass that JUCE's wrapper added.)
     {
         const auto& all = plugin->getParameters();
-        bool slotsInOrder = all.size() >= kSlots;
+        bool slotsInOrder = all.size() == kSlots + 1;
         for (int i = 0; slotsInOrder && i < kSlots; ++i)
-            slotsInOrder = all[i]->getName (100) == SlotParameter::unusedName (i);
-        check (slotsInOrder, "the host sees the 128 slots first, in their order, the first named \""
+            slotsInOrder = all[i < kFirstSlots ? i : i + 1]->getName (100) == SlotParameter::unusedName (i);
+        check (slotsInOrder, "the host sees the 256 slots in their order, the bypass between Slot 128 and Slot 129, the first named \""
                + (all.isEmpty() ? juce::String() : all[0]->getName (100)) + "\"");
         auto* bypass = plugin->getBypassParameter();
         auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (bypass);
         // A VST3 parameter's id is a hash of the plugin's own id for it; JUCE's own bypass has 'byps'.
         const auto own = juce::String (juce::VST3ClientExtensions::convertJuceParameterId (pangea::bypass::parameterId));
-        check (all.size() == kSlots + 1 && bypass != nullptr && all.getLast() == bypass && bypass->getName (100) == pangea::bypass::parameterName
+        check (all.size() == kSlots + 1 && bypass != nullptr && all[kFirstSlots] == bypass && bypass->getName (100) == pangea::bypass::parameterName
                && hosted != nullptr && hosted->getParameterID() == own && own != juce::String ((juce::uint32) 0x62797073),
-               "and then one more, which it is told is the bypass: the plugin's own (id "
+               "and the 129th is the one it is told is the bypass: the plugin's own (id "
                + (hosted != nullptr ? hosted->getParameterID() : juce::String ("none")) + ", the hash of pangea_bypass), "
                + juce::String (all.size()) + " parameters in all");
     }
@@ -1590,6 +1607,102 @@ bool pumpUntil (F done, double seconds)
 
 /** The web panel needs a window on screen (WebKit draws nothing in one it cannot see), so this runs
     in the GUI session: tools/test-host.sh starts it through tools/run-in-gui-session.sh. */
+// More controls than the first 128 slots (decision 175): Many Controls has 140, all at 0 at
+// first, and the input is heard at their sum. Before decision 175 the last 12 had no slot: the
+// panel never saw them and the sound never heard them move (the 808 Kit's Kick steps 3 to 16).
+void manyControlsChecks()
+{
+    std::cout << "Pangea (effect): Many Controls, 140 controls" << std::endl;
+    TestPlayHead head;
+    auto p = openPlugin (HostKind::effect, head, {});
+    p->load (moduleDirFor ("test-many-controls", 1), Processor::Mode::fresh);
+    auto inst = p->loaded();
+    int slotted = 0, late = 0;
+    SlotParameter* lateSlot = nullptr;
+    if (inst != nullptr)
+        for (const auto& b : inst->bindings)
+            if (b.slot >= 0)
+            {
+                ++slotted;
+                if (b.slot >= kFirstSlots)
+                {
+                    ++late;
+                    lateSlot = p->slot (b.slot);
+                }
+            }
+    check (inst != nullptr && inst->bindings.size() == 140 && slotted == 140 && late == 12 && inst->slotForId.size() == 140,
+           "every one of its 140 controls has a slot, 12 of them past the first 128, and the panel is handed all 140 ("
+           + juce::String (slotted) + " slotted, " + juce::String (late) + " late, "
+           + juce::String (inst != nullptr ? (int) inst->slotForId.size() : 0) + " for the panel)");
+    check (lateSlot != nullptr && lateSlot->getSpec().kind != SlotParameter::Kind::unused && lateSlot->getName (100).startsWith ("Gain "),
+           "a slot past the first 128 is named after its control: " + (lateSlot != nullptr ? lateSlot->paramID + " is " + lateSlot->getName (100) : juce::String ("none")));
+
+    Run quiet;
+    for (int b = 0; b < 8; ++b)
+        block (*p, quiet, head);
+    setReal (lateSlot, 1.0f);
+    Run heard;
+    for (int b = 0; b < 8; ++b)
+        block (*p, heard, head);
+    check (quiet.rms (0, quiet.left.size()) < 1.0e-4 && heard.rms (heard.left.size() / 2, heard.left.size()) > 0.05,
+           "turning a control past the first 128 is heard: silent at 0, the input at 1 (rms "
+           + juce::String (quiet.rms (0, quiet.left.size()), 5) + " then " + juce::String (heard.rms (heard.left.size() / 2, heard.left.size()), 3) + ")");
+
+    // Saved with the session and opened again: the late control keeps its value.
+    juce::MemoryBlock state;
+    p->getStateInformation (state);
+    TestPlayHead headAgain;
+    Processor again (HostKind::effect);
+    again.setPlayHead (&headAgain);
+    again.prepareToPlay (kRate, kBlock);
+    again.setStateInformation (state.getData(), (int) state.getSize());
+    Run reopened;
+    for (int b = 0; b < 8; ++b)
+        block (again, reopened, headAgain);
+    auto* lateAgain = lateSlot != nullptr ? again.slot (lateSlot->index) : nullptr;
+    check (again.loaded() != nullptr && lateAgain != nullptr && std::abs (realValue (lateAgain) - 1.0f) < 1.0e-4f
+           && reopened.rms (reopened.left.size() / 2, reopened.left.size()) > 0.05,
+           "a session keeps a control past the first 128 and opens heard");
+
+    // A session saved by the plugin before decision 175 holds 128 values: it opens with them, and
+    // the slots past them at their defaults.
+    if (auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()))
+    {
+        auto* values = xml->getChildByName ("Values");
+        auto parts = values != nullptr ? juce::StringArray::fromTokens (values->getAllSubText(), " ", "") : juce::StringArray();
+        if (lateSlot != nullptr && parts.size() == kSlots)
+        {
+            const int early = lateSlot->index - kFirstSlots;   // a slot of the first 128, set to a value of its own
+            parts.set (early, "0.25");
+            parts.removeRange (kFirstSlots, kSlots - kFirstSlots);
+            values->deleteAllTextElements();
+            values->addTextElement (parts.joinIntoString (" "));
+            for (auto* proj : xml->getChildWithTagNameIterator ("Project"))
+                for (auto* k = proj->getFirstChildElement(); k != nullptr;)
+                {
+                    auto* next = k->getNextElement();
+                    if (k->hasTagName ("Slot") && k->getIntAttribute ("index", -1) >= kFirstSlots)
+                        proj->removeChildElement (k, true);
+                    k = next;
+                }
+            juce::MemoryBlock older;
+            juce::AudioProcessor::copyXmlToBinary (*xml, older);
+            TestPlayHead headOld;
+            Processor old (HostKind::effect);
+            old.setPlayHead (&headOld);
+            old.prepareToPlay (kRate, kBlock);
+            old.setStateInformation (older.getData(), (int) older.getSize());
+            Run r;
+            block (old, r, headOld);
+            check (old.loaded() != nullptr && std::abs (old.slot (early)->getValue() - 0.25f) < 1.0e-4f
+                   && old.slot (kSlots - 1)->getValue() == old.slot (kSlots - 1)->getDefaultValue(),
+                   "a session with the 128 values of before decision 175 opens with them");
+        }
+        else
+            check (false, "a session holds 256 values to cut back to 128");
+    }
+}
+
 void webChecks()
 {
     std::cout << "The web panel in Pangea (effect): Tape Drift v2 drawn by the component library" << std::endl;
@@ -2111,12 +2224,15 @@ void meterChecks()
                         return false;
         return true;
     };
-    auto numbersIn = [] (const juce::var& values)
+    // The sound code's bar graphs are counted apart from the plugin's own levels (decision 146),
+    // which come in the same event under "pangea:".
+    auto numbersIn = [] (const juce::var& values, bool ownLevels = false)
     {
         int n = 0;
         if (auto* o = values.getDynamicObject())
             for (const auto& kv : o->getProperties())
-                if (kv.value.isDouble() || kv.value.isInt() || kv.value.isInt64())
+                if ((kv.value.isDouble() || kv.value.isInt() || kv.value.isInt64())
+                    && kv.name.toString().startsWith ("pangea:") == ownLevels)
                     ++n;
         return n;
     };
@@ -2136,6 +2252,12 @@ void meterChecks()
            + " times a second (the window's timer runs at 30)");
     const auto values = juce::JSON::parse (ask ("JSON.stringify(window.__pangeaMeterValues || {})"));
     check (numbersIn (values) == 6, "every tapped bar graph has a value: " + same (values));
+    // The plugin's own levels (decision 146): an effect's output and input, each the louder side and
+    // the two sides, in dBFS, and the input is what plays into it, not silence.
+    const auto levelOf = [&values] (const char* id) { return (double) values.getProperty (id, -999.0); };
+    check (numbersIn (values, true) == 6 && levelOf ("pangea:in") > -40.0 && levelOf ("pangea:in") <= 6.0
+               && levelOf ("pangea:out") > -90.0 && levelOf ("pangea:out") <= 6.0,
+           "the plugin's own input and output levels come with them: " + same (values));
     const auto playingLevels = juce::JSON::parse (ask (levelsScript));
     juce::StringArray moved;
     if (auto* o = playingLevels.getDynamicObject())
@@ -2175,7 +2297,8 @@ void meterChecks()
            + litSeen.joinIntoString (" | "));
 
     // Pangea's bypass: nothing of the plugin is heard, so the meters rest and the steps go dark.
-    const juce::String nothingSent = "[null,null,null,null,null,null]";
+    // Six bar graphs and the plugin's six own levels (decision 146), every one at rest.
+    const juce::String nothingSent = "[null,null,null,null,null,null,null,null,null,null,null,null]";
     const juce::String valuesScript = "JSON.stringify(Object.values(window.__pangeaMeterValues || {}))";
     const juce::String litScript = "String(document.querySelectorAll('#plugin .pg-playhead').length)";
     p.bypassParameter()->setValueNotifyingHost (1.0f);
@@ -2190,6 +2313,54 @@ void meterChecks()
     playFor (p, run, head, 0.6);
     check (numbersIn (juce::JSON::parse (ask ("JSON.stringify(window.__pangeaMeterValues || {})"))) == 6,
            "back in, the values come again");
+
+    // The spectrum of the output, for a curve to be drawn over (decision 163). This panel has no
+    // filter response display, so its page never asked: nothing was worked out and nothing sent.
+    // Asked, the bands come at the window's rate while the plugin plays, 96 of them in decibels;
+    // bypassed, the page is told once that nothing is heard; and told to stop, it stops.
+    const juce::String spectrumEventsScript = "String(window.__pangeaSpectrumEvents())";
+    const juce::String bandsScript = "JSON.stringify(window.__pangeaSpectrumBands === undefined ? 'none' : window.__pangeaSpectrumBands)";
+    check (ask ("String(window.__pangeaSpectrum.has)") == "false" && ask (spectrumEventsScript) == "0" && ask (bandsScript) == "\"none\"",
+           "a panel with no curve asks for no spectrum and is sent none");
+    check (ask ("String(window.__JUCE__.initialisationData.pangea[0].host.spectrum)") == "true", "the page is told the plugin reports its spectrum");
+    ask ("(window.__pangeaWantSpectrum(true), 'asked')");
+    playFor (p, run, head, 0.5);
+    const int spectrum0 = ask (spectrumEventsScript).getIntValue();
+    const double spectrumT0 = juce::Time::getMillisecondCounterHiRes();
+    playFor (p, run, head, 1.0);
+    const double spectrumSeconds = (juce::Time::getMillisecondCounterHiRes() - spectrumT0) / 1000.0;
+    const double spectrumRate = (ask (spectrumEventsScript).getIntValue() - spectrum0) / spectrumSeconds;
+    check (spectrumRate >= 20.0 && spectrumRate <= 36.0, "asked for, the spectrum comes " + juce::String (spectrumRate, 1) + " times a second while it plays");
+    const auto bandsNow = juce::JSON::parse (ask (bandsScript));
+    int bandCount = 0, bandsHeard = 0;
+    bool bandsInRange = true;
+    if (auto* list = bandsNow.getArray())
+        for (const auto& band : *list)
+        {
+            ++bandCount;
+            const double db = (double) band;
+            if (! (band.isDouble() || band.isInt() || band.isInt64()) || db < -140.0 || db > 0.0)
+                bandsInRange = false;
+            if (db > -100.0)
+                ++bandsHeard;
+        }
+    check (bandCount == 96 && bandsInRange && bandsHeard >= 20,
+           "96 bands in decibels, and the sound is in them (" + juce::String (bandsHeard) + " above -100 dB): " + same (bandsNow).substring (0, 160));
+    p.bypassParameter()->setValueNotifyingHost (1.0f);
+    playFor (p, run, head, 0.6);
+    const int spectrumBypassed = ask (spectrumEventsScript).getIntValue();
+    const auto bandsBypassed = ask (bandsScript);
+    playFor (p, run, head, 0.5);
+    check (bandsBypassed == "null" && ask (spectrumEventsScript).getIntValue() == spectrumBypassed,
+           "bypassed, the page is told once that nothing is heard: " + bandsBypassed);
+    p.bypassParameter()->setValueNotifyingHost (0.0f);
+    playFor (p, run, head, 0.6);
+    check (juce::JSON::parse (ask (bandsScript)).isArray(), "back in, the spectrum comes again");
+    ask ("(window.__pangeaWantSpectrum(false), 'stopped')");
+    playFor (p, run, head, 0.3);
+    const int spectrumStopped = ask (spectrumEventsScript).getIntValue();
+    playFor (p, run, head, 0.5);
+    check (ask (spectrumEventsScript).getIntValue() == spectrumStopped, "told to stop, it sends no more");
 
     // The host stops calling the plugin (its own bypass, a track it no longer runs): after a quarter
     // of a second with no block, the meters rest. The last value would otherwise stand, frozen.
@@ -2301,6 +2472,7 @@ int main (int argc, char* argv[])
     midiFxChecks();
     rebuildChecks();
     bypassChecks();
+    manyControlsChecks();
     listChecks();
     vst3Checks (juce::String (argv[1]), state);
     sidechainChecks (juce::String (argv[1]));

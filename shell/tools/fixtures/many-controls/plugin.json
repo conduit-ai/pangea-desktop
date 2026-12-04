@@ -1,0 +1,10 @@
+{
+  "name": "Many Controls",
+  "slug": "many-controls",
+  "kind": "effect",
+  "bundleId": "com.pangea.many-controls",
+  "manufacturerCode": "Pnga",
+  "pluginCode": "Mnyc",
+  "version": "0.1.0",
+  "description": "A test effect with 140 controls, more than the 128 slots the Pangea plugin had before decision 175."
+}

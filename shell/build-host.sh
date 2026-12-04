@@ -14,10 +14,11 @@ set -euo pipefail
 SHELL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SHELL_DIR/build-host"
 # The version a DAW sees. It goes up whenever the plugin's parameters or buses change, so that a DAW
-# which keeps what it read of an Audio Unit by its version reads them again: 0.3.0 gives Pangea (the
-# effect) a sidechain input, off by default (docs/sidechain.md); 0.2.0 has the bypass after the
-# 128 slots (decision 75), 0.1.0 had the slots alone.
-HOST_VERSION="0.3.0"
+# which keeps what it read of an Audio Unit by its version reads them again: 0.4.0 has 256 slots,
+# 129 to 256 after the bypass (decision 175); 0.3.0 gives Pangea (the effect) a sidechain input,
+# off by default (docs/sidechain.md); 0.2.0 has the bypass after the 128 slots (decision 75), 0.1.0
+# had the slots alone.
+HOST_VERSION="0.4.0"
 STARTED=$(date +%s)
 INSTALL=0; CHECK=0; RUN_AUVAL=1; CLEAN=0
 for arg in "$@"; do
