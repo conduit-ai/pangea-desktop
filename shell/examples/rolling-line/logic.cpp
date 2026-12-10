@@ -546,7 +546,7 @@ static const LogicParam kLogicParams[] = {
     { "Mode",         0.0f, 4.0f,   3.0f, 1.0f,  "[style:menu{Minor;Dorian;Phrygian;Phrygian dominant;Harmonic minor}]" },
     { "Chords",       0.0f, 4.0f,   0.0f, 1.0f,  "[style:menu{1-2 vamp;1-6-4-1;1-7-6-7;6-4-1-5;One chord}]" },
     { "Bars a chord", 0.0f, 2.0f,   1.0f, 1.0f,  "[style:menu{1;2;4}]" },
-    { "Line",         0.0f, 4.0f,   0.0f, 1.0f,  "[style:menu{Roller;Gallop;Octaves;Ghost funk;Offbeat}]" },
+    { "Line",         0.0f, 5.0f,   0.0f, 1.0f,  "[style:menu{Roller;Gallop;Octaves;Ghost funk;Offbeat;Psy roll}]" },
     { "Ghosts",       0.0f, 1.0f,   0.0f, 0.01f, "[style:knob]" },
     { "Walk",         0.0f, 4.0f,   1.0f, 1.0f,  "[style:menu{Off;Walk up;Walk down;Pickup;Slide in}]" },
     { "Swing",        0.0f, 1.0f,   0.0f, 0.01f, "[style:knob]" },
@@ -557,13 +557,15 @@ static const int kNumLogicParams = 10;
 
 // The menus, in the shelf terms: modes, the kit progressions, and lines with their rates from the
 // scenes Roller, Gallop, Rolling octaves, Sixteenths with ghosts and Offbeat bass of Bass Hand by
-// Lukasz Furman (furmanlukasz/bass-hand at 1af3fcb, core/bs_scenes.cpp), by permission.
+// Lukasz Furman (furmanlukasz/bass-hand at 1af3fcb, core/bs_scenes.cpp), by permission. Psy roll is
+// Pangea's own: the three sixteenths after each kick, short, rising 50, 70, 100, never on the beat.
 static const int kModes[5] = { shelf::Minor, shelf::Dorian, shelf::Phrygian, shelf::PhrygianDominant, shelf::HarmonicMinor };
 static const int kChords[5] = { 6, 0, 2, 7, 1 };
 static const int kBars[3] = { 1, 2, 4 };
-static const char* const kLines[5] = { ". R:+ R: R:-", "R! . R:- R:", "R! R- 8: R- R+ 8:- R 8:,",
-                                       "R! x R- x R+ x R- 5 R! x R- x 8+ x 5- <", ". R:+ . R: . R:+ . 8:-" };
-static const double kRates[5] = { 0.25, 0.25, 0.25, 0.25, 0.5 };
+static const char* const kLines[6] = { ". R:+ R: R:-", "R! . R:- R:", "R! R- 8: R- R+ 8:- R 8:,",
+                                       "R! x R- x R+ x R- 5 R! x R- x 8+ x 5- <", ". R:+ . R: . R:+ . 8:-",
+                                       ". R:@50 R:@70 R:@100" };
+static const double kRates[6] = { 0.25, 0.25, 0.25, 0.25, 0.5, 0.25 };
 static const int kWalks[5] = { shelf::WalkUp, shelf::WalkUp, shelf::WalkDown, shelf::Pickup, shelf::SlideIn };
 
 struct Logic
@@ -576,7 +578,7 @@ struct Logic
 
     int process (const LogicBlock& b, LogicEvent* out, int maxEvents)
     {
-        const int pattern = logic_clamp ((int) b.params[4], 0, 4);
+        const int pattern = logic_clamp ((int) b.params[4], 0, 5);
         const int walk = logic_clamp ((int) b.params[6], 0, 4);
         harmony.set (logic_clamp ((int) b.params[0], 0, 11), kModes[logic_clamp ((int) b.params[1], 0, 4)],
                      kChords[logic_clamp ((int) b.params[2], 0, 4)], kBars[logic_clamp ((int) b.params[3], 0, 2)]);
