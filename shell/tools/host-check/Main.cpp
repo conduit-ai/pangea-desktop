@@ -1605,6 +1605,69 @@ bool pumpUntil (F done, double seconds)
     return done();
 }
 
+// A version that adds a second top-level group (decision 223, tools/fixtures/renamed-keys). Two Mixes
+// v1 has one, Echo, holding two controls named Mix; v2 adds Out beside it, so every layout key gains
+// "Echo/". A slot goes by the control's parameter id, which comes from its label, except for the
+// second Mix, whose id comes from its path and changes: v2's ui.json records the renamed keys, and
+// the plugin moves that slot. Every control keeps its slot and the value a person set, through the
+// swap, a session opened again, and a swap back to v1.
+void renamedKeysChecks()
+{
+    std::cout << "Pangea (effect): Two Mixes, a second top-level group (decision 223)" << std::endl;
+    const std::map<juce::String, juce::String> renamed { { "Time", "Echo/Time" }, { "Wet/Mix", "Echo/Wet/Mix" }, { "Dry/Mix", "Echo/Dry/Mix" } };
+    const auto slotsOf = [] (const auto& inst)
+    {
+        std::map<juce::String, std::pair<int, juce::String>> out;   // layout key: its slot and its slot key
+        if (inst != nullptr)
+            for (const auto& b : inst->bindings)
+                out[b.control->key()] = { b.slot, b.key };
+        return out;
+    };
+    TestPlayHead head;
+    auto p = openPlugin (HostKind::effect, head, {});
+    p->load (moduleDirFor ("test-renamed-keys", 1), Processor::Mode::fresh);
+    const auto one = slotsOf (p->loaded());
+    check (one.size() == 3 && one.count ("Dry/Mix") != 0 && one.at ("Dry/Mix").first >= 0, "v1 opens with its three controls in slots");
+    if (one.count ("Dry/Mix") == 0)
+        return;
+    setReal (p->slot (one.at ("Dry/Mix").first), 0.25f);
+    setReal (p->slot (one.at ("Wet/Mix").first), 0.75f);
+
+    p->load (moduleDirFor ("test-renamed-keys", 2), Processor::Mode::swap);
+    const auto two = slotsOf (p->loaded());
+    bool sameSlots = two.size() == 4, anIdChanged = false;
+    for (const auto& [earlier, now] : renamed)
+    {
+        sameSlots = sameSlots && two.count (now) != 0 && two.at (now).first == one.at (earlier).first;
+        anIdChanged = anIdChanged || (two.count (now) != 0 && two.at (now).second != one.at (earlier).second);
+    }
+    check (anIdChanged, "v2 gives a Mix another parameter id, from its new path, so the test moves a slot");
+    check (sameSlots, "every control keeps its slot in v2, under its new key");
+    check (std::abs (realValue (p->slot (two.count ("Echo/Dry/Mix") != 0 ? two.at ("Echo/Dry/Mix").first : -1)) - 0.25f) < 0.006f
+               && std::abs (realValue (p->slot (two.count ("Echo/Wet/Mix") != 0 ? two.at ("Echo/Wet/Mix").first : -1)) - 0.75f) < 0.006f,
+           "and both Mix controls keep the values the person set");
+
+    // Saved with the session and opened again: v2, the same slots, the same values.
+    juce::MemoryBlock state;
+    p->getStateInformation (state);
+    TestPlayHead headAgain;
+    Processor again (HostKind::effect);
+    again.setPlayHead (&headAgain);
+    again.prepareToPlay (kRate, kBlock);
+    again.setStateInformation (state.getData(), (int) state.getSize());
+    const auto reopened = slotsOf (again.loaded());
+    check (again.loaded() != nullptr && again.loaded()->version == 2 && reopened == two, "a session saved with v2 opens again with every slot where it was");
+    check (reopened.count ("Echo/Dry/Mix") != 0 && std::abs (realValue (again.slot (reopened.at ("Echo/Dry/Mix").first)) - 0.25f) < 0.006f,
+           "and the value the person set");
+
+    // Back to v1: v2's record read backwards moves the slot back.
+    p->load (moduleDirFor ("test-renamed-keys", 1), Processor::Mode::swap);
+    const auto back = slotsOf (p->loaded());
+    check (back == one, "going back to v1 puts every control in its first slot again");
+    check (std::abs (realValue (p->slot (back.count ("Dry/Mix") != 0 ? back.at ("Dry/Mix").first : -1)) - 0.25f) < 0.006f,
+           "with the value the person set");
+}
+
 /** The web panel needs a window on screen (WebKit draws nothing in one it cannot see), so this runs
     in the GUI session: tools/test-host.sh starts it through tools/run-in-gui-session.sh. */
 // More controls than the first 128 slots (decision 175): Many Controls has 140, all at 0 at
@@ -2041,6 +2104,74 @@ void webChecks()
     handsEd->removeFromDesktop();
 }
 
+// ---- Theme packs (decisions 212 and 213) ---------------------------------------------------------------
+
+/** Opens one of the themed versions of Tape Drift (tools/test-host.sh) and asks its page what it drew. */
+juce::String themedPanel (const juce::String& moduleId)
+{
+    TestPlayHead head;
+    auto p = openPlugin (HostKind::effect, head, {});
+    p->load (moduleDirFor (moduleId, 1), Processor::Mode::fresh);
+    check (p->loaded() != nullptr, moduleId + " opens from its module folder");
+    if (p->loaded() == nullptr)
+        return {};
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* host = dynamic_cast<HostEditor*> (ed.get());
+    if (host == nullptr || host->webPanel() == nullptr)
+    {
+        check (false, moduleId + " shows the web panel");
+        return {};
+    }
+    ed->setTopLeftPosition (80, 80);
+    ed->addToDesktop (juce::ComponentPeer::windowHasTitleBar);
+    ed->setVisible (true);
+    const bool drawn = pumpUntil ([host] { return host->webPanel()->hasDrawn(); }, 20.0);
+    check (drawn, "the page draws " + moduleId);
+    juce::String answer;
+    if (drawn)
+    {
+        bool answered = false;
+        host->webPanel()->getBrowser().evaluateJavascript (
+            "(() => { const pg = document.querySelector('#plugin .pg') || document.querySelector('.pg'), win = document.querySelector('.pg-win');"
+            " const sent = window.__JUCE__.initialisationData.pangea[0];"
+            " return [pg ? pg.dataset.material : 'no panel',"
+            " 'sent ' + (Array.isArray(sent.themes) ? sent.themes.map((t) => t.id).join('+') : 'none'),"
+            " 'registered ' + (Object.keys(window.Pangea.themePacks).join('+') || 'none'),"
+            " 'proof ' + (pg ? getComputedStyle(pg).getPropertyValue('--aurora-proof').trim() || 'none' : 'none'),"
+            " 'outline ' + (win ? getComputedStyle(win).outlineStyle : 'none'),"
+            " 'labels ' + document.querySelectorAll('#plugin .pg-lbl').length,"
+            " 'body ' + getComputedStyle(document.body).display].join(' | '); })()",
+            [&] (juce::WebBrowserComponent::EvaluationResult r)
+            {
+                if (auto* v = r.getResult())
+                    answer = v->toString();
+                answered = true;
+            });
+        pumpUntil ([&answered] { return answered; }, 3.0);
+    }
+    ed->removeFromDesktop();
+    return answer;
+}
+
+void themePackChecks()
+{
+    std::cout << "Theme packs: a theme with drawing of its own, as data (decisions 212 and 213)" << std::endl;
+    // A pack this plugin has never seen, brought by the version as themes.json.
+    const auto aurora = themedPanel ("test-theme-aurora");
+    check (aurora.startsWith ("aurora | sent aurora | registered aurora | proof drawn-from-the-pack | outline solid | labels ")
+               && ! aurora.contains ("labels 0 ") && aurora.endsWith ("body block"),
+           "a theme the plugin does not have is drawn from the pack its version brought: " + aurora);
+    // A pack the version did not bring, compiled into the plugin beside its page.
+    const auto hyperspace = themedPanel ("test-theme-hyperspace");
+    check (hyperspace.startsWith ("hyperspace | sent none | registered hyperspace | ") && ! hyperspace.contains ("labels 0 "),
+           "Hyperspace is drawn from the pack compiled into the plugin: " + hyperspace);
+    // A pack the rules refuse: left out, the preset drawn, the page untouched.
+    const auto refused = themedPanel ("test-theme-unsafe");
+    check (! refused.startsWith ("unsafe") && refused.contains ("sent unsafe | registered none | proof none")
+               && ! refused.contains ("labels 0 ") && refused.endsWith ("body block"),
+           "a pack the rules refuse is left out, and the panel is drawn without it: " + refused);
+}
+
 // ---- Meters and step lights (decision 91) ------------------------------------------------------------
 
 /** The bar graphs a version taps, as the audio thread reads them: no window needed. */
@@ -2460,6 +2591,7 @@ int main (int argc, char* argv[])
     if (juce::String (argv[1]) == "--web")
     {
         webChecks();
+        themePackChecks();
         meterChecks();
         std::cout << (failures == 0 ? "all web panel checks passed" : juce::String (failures) + " web panel checks failed") << std::endl;
         return failures == 0 ? 0 : 1;
@@ -2473,6 +2605,7 @@ int main (int argc, char* argv[])
     rebuildChecks();
     bypassChecks();
     manyControlsChecks();
+    renamedKeysChecks();
     listChecks();
     vst3Checks (juce::String (argv[1]), state);
     sidechainChecks (juce::String (argv[1]));

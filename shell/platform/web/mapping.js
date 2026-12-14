@@ -58,6 +58,7 @@
 // finds in its sound code's tree (faustMeters, decision 91), whose values its editor sends.
 
 import { harmonyNow, NotesBook, noteName, parseTonic } from "./harmony.js";
+import { THEME_PACK_ID, themePackProblems } from "./theme-pack.js";
 
 // ---------- Faust controls to library parameters and sections ----------
 const menuOf = (style) => {
@@ -163,6 +164,60 @@ export const LOOK_FONTS = [
   // The Pangea theme's pair (decision 144), in no group: no direction draws it.
   "pangea",
 ];
+
+// Theme packs (decision 212). A theme with drawing of its own, such as Hyperspace, is not in the
+// library: it is a pack, one data file (theme-pack.js says what it may hold), and its id names
+// both its material and its font pair. A registered pack's id joins the two lists above, so a
+// look that names it is a look (lookOf). A page registers the packs a panel needs before it
+// draws: the builder's page and the plugin's page fetch `themes/<id>.json` from beside
+// themselves (ensureThemePacks), so both draw from the same file.
+const packState = new Map(); // id: "in", "none", or the promise of one of the two
+/** Registers a pack after checking it. Throws with what is wrong with a pack that fails. */
+export function registerThemePack(pack, library = globalThis.Pangea) {
+  const problems = themePackProblems(pack);
+  if (problems.length) throw new Error("theme pack " + String(pack && pack.id) + " refused: " + problems.slice(0, 3).join("; "));
+  if (LOOK_CHOICES.material.includes(pack.id) && packState.get(pack.id) !== "in") throw new Error("theme pack " + pack.id + " has the name of one of the library's own materials");
+  library.registerTheme(pack);
+  if (!LOOK_CHOICES.material.includes(pack.id)) LOOK_CHOICES.material.push(pack.id);
+  if (!LOOK_FONTS.includes(pack.id)) LOOK_FONTS.push(pack.id);
+  packState.set(pack.id, "in");
+}
+/** The packs a version's look names that are not registered yet: its material's and its font pair's. */
+export function themePacksNeeded(ui) {
+  const l = ui && ui.look;
+  if (!l || typeof l !== "object") return [];
+  const ids = [];
+  for (const [name, known] of [[l.material, LOOK_CHOICES.material], [l.font, LOOK_FONTS]]) {
+    if (typeof name === "string" && THEME_PACK_ID.test(name) && !known.includes(name) && packState.get(name) !== "none" && !ids.includes(name)) ids.push(name);
+  }
+  return ids;
+}
+const loadPack = (id) => fetch("themes/" + id + ".json").then((r) => (r.ok ? r.json() : null));
+/**
+ * Registers the packs a version's look needs, each fetched once. A pack that is not there, or that
+ * the check refuses, is left out and said in the console: the look that names it is then no look,
+ * and the panel draws its preset, as for any material the library does not know.
+ */
+export async function ensureThemePacks(ui, load = loadPack, library = globalThis.Pangea) {
+  await Promise.all(themePacksNeeded(ui).map((id) => {
+    let state = packState.get(id);
+    if (!state) {
+      state = Promise.resolve()
+        .then(() => load(id))
+        .then((pack) => {
+          if (!pack) { packState.set(id, "none"); return; }
+          if (pack.id !== id) throw new Error("theme pack " + id + " holds the pack " + String(pack.id));
+          registerThemePack(pack, library);
+        })
+        .catch((error) => {
+          packState.set(id, "none");
+          console.warn("Pangea: " + ((error && error.message) || error));
+        });
+      packState.set(id, state);
+    }
+    return state;
+  }));
+}
 export const LOOK_DETAILS = ["screws", "wear", "grain", "seams", "glow"];
 const LOOK_DEFAULTS = {
   variant: "dark", knob_style: "flat_ring", fader_style: "flat_line", switch_style: "toggle",
@@ -326,6 +381,69 @@ export function modelSizeForRole(role, mains, shapes) {
 /** A pattern has at least this many steps, and at most PATTERN_MOST (the library draws 16 to a row). */
 export const PATTERN_LEAST = 4;
 export const PATTERN_MOST = 64;
+/**
+ * The voice section (decision 215; the panel glossary). A pattern of rows has a voice selector; where
+ * the panel also has a section for each row's voice, named as the row is (Kick, Clank), those
+ * sections can be drawn as one, the voice section: every voice's controls in one place, only
+ * those of the voice lit on the voice selector shown. `parts.pattern.voices` says which: "follow"
+ * draws the voice section, "all" a section for every voice. With neither, a planner's panel takes
+ * the voice section only when every voice in view would need a second page (the fit's step
+ * VOICE_STEP, tried after the size steps), and a person's shows every voice.
+ */
+export const VOICE_CHOICES = ["follow", "all"];
+export const VOICE_STEP = "voice_section";
+/** The voice section's own name: its tab's, when a panel still has tabs. */
+export const VOICE_SECTION_NAME = "Voices";
+
+const voiceName = (s) => String(s).trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * The voices a voice section would hold: for each row of the pattern, in the rows' order, the
+ * section named as the row is, and its Solo, a switch or an off and on menu of that section whose
+ * label has the word Solo. Null unless every row has a section of its own outside the More drawer.
+ * `sections` are `{ group, controls }` by id, `rows` the pattern's, `byId` the controls.
+ */
+export function voicesOf(sections, rows, byId) {
+  if (!Array.isArray(rows) || rows.length < 2) return null;
+  const voices = [];
+  const taken = new Set();
+  for (const row of rows) {
+    const at = sections.findIndex((sec, i) => !taken.has(i) && !sec.drawer && sec.controls.length > 0 && voiceName(sec.group) === voiceName(row.label));
+    if (at < 0) return null;
+    taken.add(at);
+    const solo = sections[at].controls.find((id) => {
+      const p = byId[id];
+      return !!p && /\bsolo\b/i.test(p.label) && (p.kind === "toggle" || (p.kind === "choice" && Array.isArray(p.choices) && p.choices.length === 2));
+    });
+    voices.push(Object.assign({ label: row.label, group: sections[at].group }, solo ? { solo } : {}));
+  }
+  return voices;
+}
+
+/**
+ * `sections` with the voices' sections drawn as one voice section, in the place of the first:
+ * `{ group, controls, voices }`, where `voices` are `{ label, controls, solo }` in the rows'
+ * order and `controls` the first voice's, which is what a count of the page's controls should
+ * see. Unchanged when a voice's section is not among them.
+ */
+export function withVoiceSection(sections, voices) {
+  if (!Array.isArray(voices) || voices.length < 2) return sections;
+  const found = voices.map((v) => sections.find((sec) => !sec.drawer && sec.group === v.group));
+  if (found.some((sec) => !sec || sec.controls.length === 0)) return sections;
+  const gone = new Set(found);
+  const out = [];
+  for (const sec of sections) {
+    if (!gone.has(sec)) out.push(sec);
+    else if (sec === found[0])
+      out.push({
+        group: VOICE_SECTION_NAME,
+        controls: found[0].controls,
+        voices: voices.map((v, i) => Object.assign({ label: v.label, controls: found[i].controls }, v.solo ? { solo: v.solo } : {})),
+      });
+  }
+  return out;
+}
+
 /** The most rows a pattern holds, one button of its voice selector each (decision 169; src/lib/ui/schema.ts). */
 export const PATTERN_ROWS_MOST = 16;
 /** Every step key a stored pattern draws: each row's, or its one row (decision 169; patternKeys in src/lib/ui/schema.ts). */
@@ -590,6 +708,8 @@ export function partsOf(parts, byKey, shownIds) {
   }
   if (rows.length >= 2) {
     out.pattern = { controls: rows[0].controls, rows };
+    // Whether the voices' controls follow the voice selector (decision 215).
+    if (VOICE_CHOICES.includes(pat.voices)) out.pattern.voices = pat.voices;
     if (typeof pat.label === "string" && pat.label.trim()) out.pattern.label = pat.label.trim().slice(0, 20);
   } else if (pat && typeof pat === "object" && Array.isArray(pat.controls)) {
     seen.clear();
@@ -1672,6 +1792,11 @@ if (parts.trace && !pattern) {
     for (let i = metered.length - 1; i >= 0; i -= 1) if (!metered[i].controls.length) metered.splice(i, 1);
   }
 }
+// The voice section (decision 215): when the pattern says its voices follow the voice selector,
+// and every row has a section of its own. Only the first voice's controls are in view at once, so
+// only they are counted for the room. Never in the side columns, which have no such section.
+const voices = pattern && pattern.rows && pattern.voices === "follow" && !sides ? voicesOf(placed, pattern.rows, byId) : null;
+const voiceHidden = new Set(voices ? voices.slice(1).flatMap((v) => (placed.find((sec) => sec.group === v.group) || { controls: [] }).controls) : []);
 let hero = null;
 if (layout === "hero_knob") {
   const chosen = continuous(askedHero) ? askedHero : shown.find(continuous);
@@ -1683,7 +1808,7 @@ if (layout === "hero_knob") {
 // Each control's component and size from its kind, its role and the room (decision 97): for a
 // control with a role and no size or component of its own, which a person's or an older plan's
 // arrangement sets and which always wins. In a family with a stage no control below it is sized.
-const sized = shown.filter((p) => !(hero && layout === "hero_knob" && p.id === hero)).length;
+const sized = shown.filter((p) => !(hero && layout === "hero_knob" && p.id === hero) && !voiceHidden.has(p.id)).length;
 // Under the model the main controls are counted, for their size (modelSizeForRole).
 const mains = shown.filter((p) => roles[p.id] === "main").length;
 // A component the planner preferred is drawn when the control's kind and the layout allow it
@@ -1740,6 +1865,22 @@ for (const c of data.controls) faustLabel[c.id] = c.label;
 // A step bar's number under its hand's name reads as Pattern Player's does, and is found by its
 // section and its place, so it is no second label of one name (sideColumns).
 uniqueLabels(sides ? shown.filter((p) => !sides.numbered.has(p.id)) : shown, (id) => sectionOfId[id], (id) => faustLabel[id]);
+// In the voice section a control drops its voice's name from its label (decision 215): the
+// section is named for the voice lit, so "Kick Tune" reads "Tune" under Kick. A screen reader
+// still hears the whole name. Two voices may then show one label, never at the same time.
+if (voices) {
+  for (const v of voices) {
+    const sec = placed.find((x) => x.group === v.group);
+    for (const id of sec ? sec.controls : []) {
+      const p = byId[id];
+      if (!p || voiceName(p.label).indexOf(voiceName(v.label) + " ") !== 0) continue;
+      const rest = String(p.label).trim().slice(v.label.length).trim();
+      if (!rest) continue;
+      if (!p.aria) p.aria = p.label;
+      p.label = rest;
+    }
+  }
+}
 // The header bar holds the bypass button, so it is drawn only for a host that supplies a bypass.
 const headerBar = bypass !== null;
 // The title: the look's name, or the version's, as a label, the library's small title, which with
@@ -1757,7 +1898,7 @@ const spec = Object.assign({}, look, {
   switch_style: switchStyle,
   selector_style: selectorStyle,
   header_bar: headerBar,
-  sections: placed,
+  sections: withVoiceSection(placed, voices),
   arrangement,
   // A taller page than the library's own, so that a panel needs one page where it can (PAGE_ROWS).
   page_rows: PAGE_ROWS,
@@ -1829,7 +1970,9 @@ if (shapesHere && spec.display && spec.display.type === "filter_response" && Arr
     }),
   });
 }
-return { params, sections: placed, byId, spec, playheads, bypass, meters, meterInfo, metered: meters.length ? metered : placed, prefers, refused, harmony, pattern: patternHead };
+// `sections` and `metered` keep a section for every voice, as Edit layout and the counts read
+// them; `voices` says they are drawn as one voice section (spec.sections, and drawnSpec's).
+return { params, sections: placed, byId, spec, playheads, bypass, meters, meterInfo, metered: meters.length ? metered : placed, prefers, refused, harmony, pattern: patternHead, voices };
 }
 
 /**
@@ -2464,7 +2607,8 @@ export function stageDriver(panel, ctx, clock) {
 export function drawnSpec(panel) {
   if (!Array.isArray(panel.meters) || panel.meters.length === 0) return panel.spec;
   return Object.assign({}, panel.spec, {
-    sections: panel.metered,
+    // With the voices' sections as one voice section when the panel draws one (decision 215).
+    sections: withVoiceSection(panel.metered, panel.voices),
     meters: panel.meters.map((m) => ({ id: m.id, type: m.face, label: m.label, size: m.size, stereo: m.stereo })),
   });
 }
@@ -2636,7 +2780,17 @@ export function mergeSmallest(arranged) {
  * guidelines allow it (fitTarget), and the arrangement drawn, which Edit layout starts from.
  */
 export function fitPanel(data, pagesOf) {
-  const fitted = fitPlanned(data, pagesOf);
+  const whole = fitSized(data, pagesOf, false);
+  // The voice section (decision 215) only when showing every voice needs a second page at every
+  // size the panel may take: then the same fit again with the voice section as one of its steps.
+  if (!whole.fit || whole.fit.pages <= 1 || !followingVoices((data.ui && data.ui.arrangement) || {})) return whole;
+  const voiced = fitSized(data, pagesOf, true);
+  return voiced.fit && voiced.fit.pages < whole.fit.pages ? voiced : whole;
+}
+
+/** fitPanel with or without the voice section as a step (`voiceStep`). */
+function fitSized(data, pagesOf, voiceStep) {
+  const fitted = fitPlanned(data, pagesOf, voiceStep);
   const arranged = data.ui && data.ui.arrangement;
   const planned = panelSizeOf(arranged);
   if (!fitted.fit || !planned) return fitted;
@@ -2647,7 +2801,7 @@ export function fitPanel(data, pagesOf) {
   let best = fitted, size = planned;
   for (const larger of PANEL_SIZES.slice(PANEL_SIZES.indexOf(planned) + 1)) {
     if (best.fit.pages <= 1) break;
-    const tried = fitPlanned(withArrangement(data, Object.assign({}, arranged, { size: larger })), pagesOf);
+    const tried = fitPlanned(withArrangement(data, Object.assign({}, arranged, { size: larger })), pagesOf, voiceStep);
     if (tried.fit.pages < best.fit.pages) {
       best = tried;
       size = larger;
@@ -2658,7 +2812,7 @@ export function fitPanel(data, pagesOf) {
 }
 
 /** fitPanel at the arrangement's own size. */
-function fitPlanned(data, pagesOf) {
+function fitPlanned(data, pagesOf, voiceStep) {
   const arranged = data.ui && data.ui.arrangement;
   if (!arranged || typeof arranged !== "object" || arranged.madeBy !== "planner") {
     return { panel: buildPanel(data), fit: null };
@@ -2672,7 +2826,7 @@ function fitPlanned(data, pagesOf) {
   // and moves a section into More last.
   const fitOnce = (a) =>
     a.model === SHAPES_MODEL
-      ? fitShapesPanel(data, a, pagesOf)
+      ? fitShapesPanel(data, a, pagesOf, voiceStep)
       : a.model === HERO_MODEL
         ? fitModelPanel(data, a, pagesOf)
         : fitLookPanel(data, a, pagesOf);
@@ -3041,7 +3195,7 @@ function fitModelPanel(data, arranged, pagesOf) {
  * as under the hero model: the planner's sections stand while they fit. It stops at the first
  * drawing that needs one page, or keeps the one with the fewest pages, the earliest of a tie.
  */
-function fitShapesPanel(data, arranged, pagesOf) {
+function fitShapesPanel(data, arranged, pagesOf, voiceStep) {
   const pattern = arranged.parts && arranged.parts.pattern;
   const automatic = buildPanel(withArrangement(data, null));
   const steps = new Set(patternStepKeys(pattern).concat(noteKeysOf(automatic)));
@@ -3055,6 +3209,21 @@ function fitShapesPanel(data, arranged, pagesOf) {
   let best = ladder.best;
   let from = ladder.smallest;
   if (best.pages <= 1) return done(best);
+  // The voice section (decision 215), only now that every voice in view needs a second page, only
+  // when fitPanel asks for it (`voiceStep`: no size of the panel fits every voice on one page), and
+  // only where the plan does not say which it wants: the voices' sections drawn as one, with the
+  // size steps again from the plan's own sizes, so the controls are the largest that fit. Kept
+  // when it needs fewer pages; the steps after it then start from it.
+  const voiced = voiceStep ? followingVoices(arranged) : null;
+  if (voiced) {
+    const tried = sizeLadder(data, voiced, pagesOf, VOICE_STEP);
+    if (tried.best.panel.voices && tried.best.pages < best.pages) {
+      best = tried.best;
+      from = tried.smallest;
+      arranged = voiced;
+      if (best.pages <= 1) return done(best);
+    }
+  }
   const merged = mergeOtherSections(from.arrangement, steps);
   if (sectionsOf(merged).length < sectionsOf(from.arrangement).length) {
     const panel = buildPanel(withArrangement(data, merged));
@@ -3075,8 +3244,19 @@ function fitShapesPanel(data, arranged, pagesOf) {
   return done(best);
 }
 
+/**
+ * The arrangement with its pattern's voices following the voice selector, or null when it has no
+ * pattern of rows or already says which it wants (`parts.pattern.voices`).
+ */
+export function followingVoices(arranged) {
+  const pattern = arranged.parts && arranged.parts.pattern;
+  if (!pattern || typeof pattern !== "object" || !Array.isArray(pattern.rows) || pattern.rows.length < 2) return null;
+  if (VOICE_CHOICES.includes(pattern.voices)) return null;
+  return Object.assign({}, arranged, { parts: Object.assign({}, arranged.parts, { pattern: Object.assign({}, pattern, { voices: "follow" }) }) });
+}
+
 /** The steps of the panel shapes' fit (decision 164), in its order: More after everything that hides nothing. */
-export const SHAPES_FIT_ORDER = ["plan", "medium_small", "one_smaller", "library_sizes", "compact", "merge_sections", MORE_STEP];
+export const SHAPES_FIT_ORDER = ["plan", "medium_small", "one_smaller", "library_sizes", "compact", VOICE_STEP, "merge_sections", MORE_STEP];
 
 /**
  * The steps of a planned panel's fit with a look, from the plan's own sizes to the most it changes:

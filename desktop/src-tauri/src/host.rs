@@ -1040,6 +1040,7 @@ mod tests {
             faust: GOOD_FAUST.into(),
             logic: logic.map(str::to_string),
             ui: Value::Null,
+            themes: Vec::new(),
             owner: Owner::default(),
         }
     }
@@ -1446,6 +1447,50 @@ exit 1
         let r = handle_request(Some(&fake), &env, &mut LibraryMemory::default(), "req-0001", &request, &QuietLog).await;
         assert_eq!(r.outcome, Outcome::Refused);
         assert!(r.message.starts_with("Not built: dsp.dsp:1:"), "{}", r.message);
+        assert!(!env.base.join("sources").join(ID).exists(), "nothing was written");
+        assert!(!shell.path().join("args.txt").exists(), "nothing was built");
+    }
+
+    /// A version whose look names a theme pack (decision 213): the pack is written beside the
+    /// sources as themes.json, where build-module.sh takes it for the module. A later version of
+    /// the same project without one leaves no themes.json behind.
+    #[tokio::test]
+    async fn a_versions_theme_packs_are_written_beside_its_sources() {
+        let t = TempDir::new("themes");
+        let shell = TempDir::new("themes-shell");
+        std::fs::write(shell.path().join("build-module.sh"), FAKE_BUILD).unwrap();
+        let env = env(&t, &shell.path().display().to_string());
+        let pack: Value = serde_json::from_str(include_str!("../../../shell/platform/web/themes/hyperspace.json")).unwrap();
+        let mut themed = bundle(7, None);
+        themed.themes = vec![pack.clone()];
+        let fake = Fake::new(vec![project(ID, "Tape Drift", mine(), Some(7))], Some(themed));
+        let request = Request::Module { project_id: ID.into(), version: None, rebuild: false };
+        let r = handle_request(Some(&fake), &env, &mut LibraryMemory::default(), "req-0001", &request, &QuietLog).await;
+        assert_eq!(r.outcome, Outcome::Ready, "{}", r.message);
+        let written = sources_dir(&env.base, ID, 7).join("themes.json");
+        let read: Value = serde_json::from_str(&std::fs::read_to_string(&written).unwrap()).unwrap();
+        assert_eq!(read, Value::Array(vec![pack]));
+
+        // The same folder written again for a version with no pack: the old file goes.
+        crate::build::write_project(&sources_dir(&env.base, ID, 7), &bundle(7, None), None).unwrap();
+        assert!(!written.exists());
+    }
+
+    #[tokio::test]
+    async fn a_version_with_a_theme_pack_the_rules_refuse_is_not_built() {
+        let t = TempDir::new("bad-theme");
+        let shell = TempDir::new("bad-theme-shell");
+        std::fs::write(shell.path().join("build-module.sh"), FAKE_BUILD).unwrap();
+        let env = env(&t, &shell.path().display().to_string());
+        let mut pack: Value = serde_json::from_str(include_str!("../../../shell/platform/web/themes/hyperspace.json")).unwrap();
+        pack["css"] = Value::String("body{display:none}".into());
+        let mut bad = bundle(7, None);
+        bad.themes = vec![pack];
+        let fake = Fake::new(vec![project(ID, "Tape Drift", mine(), Some(7))], Some(bad));
+        let request = Request::Module { project_id: ID.into(), version: None, rebuild: false };
+        let r = handle_request(Some(&fake), &env, &mut LibraryMemory::default(), "req-0001", &request, &QuietLog).await;
+        assert_eq!(r.outcome, Outcome::Refused);
+        assert!(r.message.starts_with("Not built: themes.json: theme pack hyperspace: a rule does not start at"), "{}", r.message);
         assert!(!env.base.join("sources").join(ID).exists(), "nothing was written");
         assert!(!shell.path().join("args.txt").exists(), "nothing was built");
     }

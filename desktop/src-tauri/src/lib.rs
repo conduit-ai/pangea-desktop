@@ -11,6 +11,7 @@ mod keychain;
 mod safety;
 mod setup;
 mod state;
+mod theme_pack;
 
 // Public for `examples/setup-run.rs`, which runs the setup steps for real into a scratch folder.
 pub mod apple;

@@ -1,11 +1,13 @@
 // Tests for the parts of the native shell that need no JUCE: the note safety net
 // (platform/PangeaNotes.h) and the ring of notes a MIDI tool's panel reads (notes::Heard), the
-// display hints (platform/PangeaLogicMeta.h), the bypass's fader (platform/PangeaBypass.h) and what
-// feeds an effect's sidechain inputs (platform/PangeaSidechain.h). Run by tools/test-platform.sh,
+// display hints (platform/PangeaLogicMeta.h), the bypass's fader (platform/PangeaBypass.h), what
+// feeds an effect's sidechain inputs (platform/PangeaSidechain.h) and the slots that follow a renamed
+// key (platform/PangeaRenames.h). Run by tools/test-platform.sh,
 // which compiles this with a bare clang++.
 #include "PangeaBypass.h"
 #include "PangeaLogicMeta.h"
 #include "PangeaNotes.h"
+#include "PangeaRenames.h"
 #include "PangeaSidechain.h"
 #include "PangeaSpectrum.h"
 
@@ -610,10 +612,54 @@ void testSpectrum()
     }
 }
 
+// A version that adds a second top-level group (decision 223): Beacon's Rate gains "Tremolo/". Its
+// slot goes by its parameter id, "f:rate" from its label, which does not change; two controls
+// named Mix have ids from their whole paths, which the new root changes, so their slots move.
+void testRenames()
+{
+    using pangea::renames::Bound;
+    using pangea::renames::movedSlotKeys;
+    const std::vector<Bound> before {
+        { "f:rate", "Rate" },
+        { "f:tremolomix", "Mix" },
+        { "f:tremoloechomix", "Echo/Mix" },
+    };
+    const std::vector<Bound> after {
+        { "f:rate", "Tremolo/Rate" },
+        { "f:beacontremolomix", "Tremolo/Mix" },
+        { "f:beacontremoloechomix", "Tremolo/Echo/Mix" },
+        { "f:width", "Panning/Width" },
+    };
+    const std::map<std::string, std::string> renamed {
+        { "Rate", "Tremolo/Rate" },
+        { "Mix", "Tremolo/Mix" },
+        { "Echo/Mix", "Tremolo/Echo/Mix" },
+    };
+    const std::map<std::string, int> slots { { "f:rate", 0 }, { "f:tremolomix", 1 }, { "f:tremoloechomix", 2 } };
+
+    const auto moves = movedSlotKeys (before, after, renamed, {}, slots);
+    check (moves.size() == 2, "two slots move: the two whose ids come from their paths");
+    check (moves.size() == 2 && moves[0] == std::make_pair (std::string ("f:tremolomix"), std::string ("f:beacontremolomix"))
+               && moves[1] == std::make_pair (std::string ("f:tremoloechomix"), std::string ("f:beacontremoloechomix")),
+           "each to the id its control has now");
+
+    // Back to the earlier version: the old version's record, read backwards, pairs them again.
+    std::map<std::string, int> later { { "f:rate", 0 }, { "f:beacontremolomix", 1 }, { "f:beacontremoloechomix", 2 }, { "f:width", 3 } };
+    const auto back = movedSlotKeys (after, before, {}, renamed, later);
+    check (back.size() == 2 && back[0].first == "f:beacontremolomix" && back[0].second == "f:tremolomix",
+           "going back moves the slot back");
+
+    // Nothing recorded, nothing moved; a slot another control of the new version holds stays.
+    check (movedSlotKeys (before, after, {}, {}, slots).empty(), "without a record nothing moves");
+    const std::vector<Bound> clash { { "f:tremolomix", "Other" }, { "f:beacontremolomix", "Tremolo/Mix" } };
+    check (movedSlotKeys (before, clash, renamed, {}, slots).empty(), "a slot still held by a control of the new version is not taken");
+}
+
 } // namespace
 
 int main()
 {
+    testRenames();
     testSpectrum();
     testSidechain();
     testHints();

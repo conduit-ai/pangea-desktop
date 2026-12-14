@@ -68,12 +68,14 @@ import {
   drawnOf,
   drawnSpec,
   drawPanel,
+  ensureThemePacks,
   fitPanel,
   hostBypass,
   linkFooter,
   MOST_PAGES,
   pagesIn,
   playheadLighter,
+  themePacksNeeded,
   toN,
 } from "./mapping.js";
 
@@ -131,7 +133,11 @@ const base64Of = (bytes) => {
 };
 /** The page's stylesheet with the fonts the panel uses inlined, as one style block's text. */
 async function inlinedStyle() {
-  const [fonts, css] = await Promise.all(["fonts.css", "pangea.css"].map((f) => fetch(f).then((r) => r.text())));
+  const [ownFonts, ownCss] = await Promise.all(["fonts.css", "pangea.css"].map((f) => fetch(f).then((r) => r.text())));
+  // The registered theme packs' faces and rules, after the library's own, as the page has them.
+  const packs = Object.values(window.Pangea.themePacks || {});
+  const fonts = ownFonts + "\n" + packs.map((p) => p.faces).join("\n");
+  const css = ownCss + "\n" + packs.map((p) => p.css).join("\n");
   const vars = getComputedStyle(root);
   const used = new Set(
     [vars.getPropertyValue("--f-title"), vars.getPropertyValue("--f-ui")]
@@ -686,10 +692,30 @@ window.addEventListener("keyup", (e) => {
 }, true);
 window.addEventListener("blur", () => kept.clear());
 
+// A theme with drawing of its own is a pack the page fetches before it draws (decision 212,
+// mapping.js). While a drawing waits for its pack, every message after it waits too, so that
+// values, meters and edits still reach the drawing they were sent for, in the order they came.
+const waiting = [];
+let fetching = false;
+const drain = () => {
+  while (waiting.length) {
+    const m = waiting[0];
+    if (m.type === "init" && themePacksNeeded(m.data && m.data.ui).length) {
+      fetching = true;
+      ensureThemePacks(m.data.ui).then(() => { fetching = false; take(waiting.shift()); drain(); });
+      return;
+    }
+    take(waiting.shift());
+  }
+};
 window.addEventListener("message", (e) => {
   if (e.origin !== origin || e.source !== window.parent) return;
   const m = e.data;
   if (!m || m.pangea !== true) return;
+  waiting.push(m);
+  if (!fetching) drain();
+});
+function take(m) {
   try {
     if (m.type === "init") {
       // The drawing that goes: its meters move no more, and say where each stood.
@@ -758,5 +784,5 @@ window.addEventListener("message", (e) => {
     else if (m.type === "notes" && stage) stage.notes(m.events);
     else if (m.type === "quiet" && stage) stage.quiet();
   } catch (error) { fail(error && error.message ? error.message : error); }
-});
+}
 send({ type: "ready" });

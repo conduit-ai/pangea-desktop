@@ -8,8 +8,8 @@
 # checked by the same check-project.sh. Faust writes the class (and a second one for an
 # instrument's effect section, tools/build-effect.sh), clang compiles it with
 # platform/PangeaModule.cpp (and the logic module with the step budget's flags) into one library,
-# module.dylib, about a second. The module directory gets module.dylib, manifest.json, plugin.json
-# and ui.json, all at once: it is built next to the target and renamed into place.
+# module.dylib, about a second. The module directory gets module.dylib, manifest.json, plugin.json,
+# ui.json and, when the project has one, themes.json, all at once: it is built next to the target and renamed into place.
 #
 # Progress lines go to stdout; the last line is always one JSON object:
 #   {"ok": true, "stage": "done", "moduleDir", "module", "name", "slug", "kind", "logic", "abi", "faust", "seconds"}
@@ -190,6 +190,9 @@ say "compile: module.dylib ($(( $(wc -c < "$WORK/out/module.dylib") / 1024 )) KB
 STAGE="write"
 cp "$PROJECT_DIR/plugin.json" "$WORK/out/plugin.json"
 if [ -f "$PROJECT_DIR/ui.json" ]; then cp "$PROJECT_DIR/ui.json" "$WORK/out/ui.json"; else printf '{}\n' > "$WORK/out/ui.json"; fi
+# The theme packs the version's look names (decision 213), when it brings any: data the plugin
+# hands to its page, which checks each pack before it uses it (platform/web/theme-pack.js).
+if [ -f "$PROJECT_DIR/themes.json" ]; then cp "$PROJECT_DIR/themes.json" "$WORK/out/themes.json"; fi
 SHA256="$(shasum -a 256 "$WORK/out/module.dylib" | cut -d' ' -f1)"
 PROJECT_ID="$PROJECT_ID" VERSION_NUMBER="$VERSION_NUMBER" NAME="$NAME" SLUG="$SLUG" KIND="$KIND" HAS_LOGIC="$HAS_LOGIC" \
 ABI="$ABI" FAUST_VERSION="$FAUST_VERSION" SHA256="$SHA256" python3 -I -c '

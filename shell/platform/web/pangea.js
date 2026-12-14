@@ -18,7 +18,7 @@ const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
 const W=[255,255,255],K=[0,0,0];
 const pole=b=>cr(W,b)>=cr(K,b)?W:K;
 const ensure=(f,b,r)=>{if(cr(f,b)>=r)return f;const p=pole(b);for(let t=.08;t<1;t+=.08){const c=mix(f,p,t);if(cr(c,b)>=r)return c}return p};
-const MATSHIFT={matte:[.06,.08],brushed_metal:[.12,.14],painted_metal:[.07,.12],bakelite:[.08,.2],wood:[.1,.16],paper:[.08,.08],/* Pangea patch: the two modern looks (decision 157) */dark_glass:[.03,.05],bold_flat:[.05,.06],/* Pangea patch: felt, the Felt look's material (docs/felt-look.md) */felt:[.03,.04],/* Pangea patch: the Pangea theme's faceplate (decision 144) */pangea:[.06,.08]};
+const MATSHIFT={matte:[.06,.08],brushed_metal:[.12,.14],painted_metal:[.07,.12],bakelite:[.08,.2],wood:[.1,.16],paper:[.08,.08],/* Pangea patch: the two modern looks (decision 157) */dark_glass:[.03,.05],bold_flat:[.05,.06],/* Pangea patch: felt, the Felt look's material (docs/felt-look.md) */felt:[.03,.04],/* Pangea patch: the Pangea theme's faceplate (decision 144) */pangea:[.06,.08],};
 P.palettes={dark:{bg:'#131417',panel:'#24262c',text:'#e8e6e1',accent:'#ff6b3d',highlight:'#ffd166'},light:{bg:'#d9d4c7',panel:'#f1ede3',text:'#1d1c1a',accent:'#2456e6',highlight:'#e0452b'},loud:{bg:'#ff2bd6',panel:'#00d8f0',text:'#fff200',accent:'#ff5a00',highlight:'#6a00ff'}};
 P.theme=function(el,pal,material,variant){
   if(typeof pal==='string')pal=P.palettes[pal]||(pal.indexOf('#')===0?(a=>({bg:a[0],panel:a[1],text:a[2],accent:a[3],highlight:a[4]}))(pal.split(',')):P.palettes.dark);
@@ -65,6 +65,19 @@ P.fonts={
  pangea:F('serif','DM Serif Display','IBM Plex Mono',400,500,'uppercase','.2em',.92,'none','-.005em',['DMSerifDisplay-Regular.woff2','IBMPlexMono-Medium.woff2']),
  /* Pangea patch: Jost, the Felt look's font (docs/felt-look.md): a Light title in spaced capitals and Medium labels in spaced capitals, as Pattern Player draws them; Jost is small on its body, so it is drawn a little larger. */
  jost:F('grotesk','Jost','Jost',300,500,'uppercase','.14em',1.12,'uppercase','.3em',['Jost-300-latin.woff2','Jost-400-latin.woff2','Jost-500-latin.woff2'])
+};
+/* Pangea patch: theme packs (decision 212). A theme with drawing of its own is data: a pack (theme-pack.js) gives the material's
+   two shift numbers, the font pair, the font faces it needs from the library's own files, and the rules that draw it. The caller
+   has checked the pack (mapping.js, registerThemePack); the faces are written here from its plain fields, never taken as text. */
+P.themePacks={};
+P.registerTheme=function(pack){
+  if(P.themePacks[pack.id])return;
+  const f=pack.font;
+  MATSHIFT[pack.id]=[pack.material.shift[0],pack.material.shift[1]];
+  P.fonts[pack.id]=F(f.group,f.title,f.ui,f.titleWeight,f.labelWeight,f.labelCase,f.labelTracking,f.size,f.titleCase,f.titleTracking,f.files.slice());
+  const faces=(pack.faces||[]).map(a=>"@font-face{font-family:'"+a.family+"';font-style:normal;font-weight:"+a.weight+";font-display:swap;src:url(\"fonts/"+a.file+"\") format('woff2');"+(a.range?"unicode-range:"+a.range+";":"")+"}").join("\n");
+  P.themePacks[pack.id]={version:pack.version,faces,css:pack.css};
+  if(typeof document!=='undefined'&&document.head){const st=document.createElement('style');st.setAttribute('data-pangea-theme',pack.id);st.textContent=faces+"\n"+pack.css;document.head.appendChild(st)}
 };
 P.font=function(el,id){const f=P.fonts[id]||P.fonts.grotesk_1,s=el.style,fb=f.group==='mono'?'ui-monospace,Menlo,monospace':f.group==='serif'?'Georgia,serif':'system-ui,sans-serif';
   s.setProperty('--f-title',"'"+f.title+"',"+fb);s.setProperty('--f-ui',"'"+f.ui+"',"+(f.group==='display'?'system-ui,sans-serif':fb));
@@ -456,7 +469,9 @@ function voiceSteps(ctx,G,size,cols){const R=G.rows,el=h('pg-ctl pg-voices');el.
   pick._fp=[fp[0],ph];fix(pick);
   const draw=()=>{const ids=R[sel].controls,g=steps({n:ids.length,size:gs,label:R[sel].label,flags:[],cols,live:false,toggle:false,tap:true,pos:null,data:ids.map((id,i)=>({on:1,v:vals[sel][i]}))});
     g.onInput=(data,i)=>{if(ids[i]!=null)ctx.user(ids[i],snap(ctx.gp(ids[i]),data[i].v))}/* Pangea patch: whole steps (decision 174) */;g.dataset.pattern='1';g.querySelectorAll('.pg-st').forEach((c,i)=>{if(ids[i])c.dataset.pid=ids[i]})/* each bar names its control, for the builder (decision 131) */;g._fp=fp;fix(g);if(grid)grid.replaceWith(g);else el.append(g);grid=g;grid.setPlay(pos)};
-  pick.onInput=n=>{const k=Math.max(0,Math.min(R.length-1,Math.round(n*(R.length-1))));if(k!==sel){sel=k;draw()}};
+  pick.onInput=n=>{const k=Math.max(0,Math.min(R.length-1,Math.round(n*(R.length-1))));if(k!==sel){sel=k;draw();/* Pangea patch: the voice section follows (decision 215) */ctx.voice.sel=k;ctx.voice.subs.forEach(f=>f(k))}};
+  /* Pangea patch: a voice whose Solo is on marks its button (decision 215), since with a voice section its Solo may be out of sight. */
+  ctx.voice.mark=()=>{const btns=pick.querySelectorAll('.pg-seg-i');btns.forEach((b,i)=>b.classList.toggle('is-solo',!!ctx.voice.solo[i]))};ctx.voice.mark();
   R.forEach((r,ri)=>r.controls.forEach((id,i)=>ctx.sub(id,n=>{vals[ri][i]=n;if(ri===sel&&grid)grid.setStep(i,n)})));
   el.append(pick);draw();
   el.setPlay=v=>{pos=v;grid.setPlay(v)};
@@ -570,6 +585,14 @@ const canvasOf=S=>{const c=S.canvas;return Number.isInteger(c)&&c>=480&&c<=1600&
 /* Pangea patch: spec.meters lists meters a host binds, each with an id; a section's controls may name one. isMeter says so; count() counts controls only. */
 const isMeter=(S,id)=>(S.meters||[]).some(m=>m&&m.id===id);
 const count=S=>S.sections.reduce((a,s)=>a+(s.drawer?0:s.controls.filter(id=>!isMeter(S,id)).length),0)/* Pangea patch: a drawer's controls are not on the page, so they are not counted */;
+/* Pangea patch: the voice section (decision 215): one section in place of a section for every voice of a pattern of rows. Every voice's controls are drawn, each voice a group of its own in the same place, and only the group of the voice lit on the voice selector shows; choosing a voice shows its group. So every control stays a control of the plugin, followed all the time, and the section's footprint is its largest group's, the same whichever voice shows. A voice whose Solo is on marks its button on the voice selector (sec.voices[i].solo, the control's id). */
+function voiceSection(ctx,sec,size,cols,maxRows,fr){const S=ctx.S,el=h('pg-voice-sec');
+  const gs=sec.voices.map(v=>{const items=v.controls.map(id=>{const e=isMeter(S,id)?ctx.meter(size(id),id):ctx.ctl(id,size(id));return {el:e,w:Math.ceil(e._fp[0]/8),h:Math.ceil(e._fp[1]/8)}}),bl=groupBlocks(v.label,items,cols,maxRows,fr),g=bl.length===1?bl[0]:mkGroup(v.label,rowsOf(items,cols-2),fr,null);
+    g.shapes=[g.shapes[0]];g.use(0);g.el.dataset.voice=v.label;el.append(g.el);return g});
+  const w=Math.max.apply(null,gs.map(g=>g.shapes[0].w)),ht=Math.max.apply(null,gs.map(g=>g.shapes[0].h));
+  const show=k=>gs.forEach((g,i)=>g.el.classList.toggle('is-on',i===k));show(Math.min(ctx.voice.sel,gs.length-1));ctx.voice.subs.push(show);
+  sec.voices.forEach((v,i)=>{if(v.solo==null)return;const mark=n=>{ctx.voice.solo[i]=n>.5;if(ctx.voice.mark)ctx.voice.mark()};ctx.sub(v.solo,mark);mark(ctx.n(v.solo))});
+  const g={el,title:sec.group,voiceSec:true,shapes:[{w,h:ht}],use(){g.w=w;g.h=ht},place(W){gs.forEach(x=>{x.use(0);x.place(W||w)})}};g.use();return g}
 function blocks(ctx,size,cols,maxRows,sk){const S=ctx.S,out=[],n=count(S),fr=S.group_style||FRAME[S.layout],ws=n>20?'s':'m';sk=sk||{};
   if(S.artwork&&S.artwork.mode==='illustration'&&!sk.illus)out.push(wb(ctx.illus(),null,'none'));
   if(S.display&&!sk.display)out.push(wb(ctx.display(ws),null,'none'));
@@ -577,7 +600,7 @@ function blocks(ctx,size,cols,maxRows,sk){const S=ctx.S,out=[],n=count(S),fr=S.g
   if(!sk.macros)S.macros.forEach(m=>{if(m.control!==sk.hero)out.push(wb(ctx.macro(m,ws),null,'none'))});
   if(S.meter&&!sk.meter&&S.meter.type==='vu_needle')out.push(wb(ctx.meter(n>12?'m':'l'),null,fr==='inset'?'inset':'none'));
   /* Pangea patch: a meter named in a section is packed there beside the controls, with its own footprint; a listed meter no section names follows the last section. */
-  S.sections.forEach(sec=>{if(sec.drawer)return;/* Pangea patch: a section flagged drawer is the More drawer, drawn closed at the foot of the panel (drawer), not in the flow */const ids=sec.controls.filter(id=>id!==sk.hero);if(!ids.length)return;const items=ids.map(id=>{const el=isMeter(S,id)?ctx.meter(size(id),id):ctx.ctl(id,size(id));return {el,w:Math.ceil(el._fp[0]/8),h:Math.ceil(el._fp[1]/8)}});
+  S.sections.forEach(sec=>{if(sec.drawer)return;/* Pangea patch: a section flagged drawer is the More drawer, drawn closed at the foot of the panel (drawer), not in the flow */if(Array.isArray(sec.voices)&&sec.voices.length){/* Pangea patch: the voice section (decision 215) */out.push(voiceSection(ctx,sec,size,cols,maxRows,fr));return}const ids=sec.controls.filter(id=>id!==sk.hero);if(!ids.length)return;const items=ids.map(id=>{const el=isMeter(S,id)?ctx.meter(size(id),id):ctx.ctl(id,size(id));return {el,w:Math.ceil(el._fp[0]/8),h:Math.ceil(el._fp[1]/8)}});
     /* Pangea patch: a unit (decision 165), one band of an EQ, one channel, one voice, is drawn as a column: its controls one above the other, in order, in one shape only, so every unit reads alike; its name carries the unit's colour, which its handle on the curve shares. */
     if(sec.unit){const g=mkGroup(sec.group,rowsOf(items,1),fr,null),sh=g.shapes[0];sh.w=Math.max(sh.w,Math.ceil(String(sec.group).length*1.15)+5);g.use(0);g.el.classList.add('pg-unit');if(sec.colour)g.el.style.setProperty('--pg-unit',sec.colour);g.unit=true;
       /* Pangea patch: a unit's column lights its handle on the curve, as the handle lights the column (decision 166) */g.el.dataset.unit=sec.group;const hand=()=>{const root=g.el.closest('.pg')||document;return [...root.querySelectorAll('.pg-hand')].find(x=>x.dataset.unit===sec.group)};
@@ -636,7 +659,7 @@ const LAYOUT={
  /* Pangea patch: side_columns, Pattern Player's Perform page (docs/felt-look.md). A section the spec gives a side (`side`: left or right, as a MIDI tool's two hands) stands in a column at that side, the left one in the highlight colour and the right one in the accent; in the middle, a stage of the XY pad and the chord map side by side and the notes under them, then the other sections in order; and along the foot a bar with the variation (S.generate) before the credit. Each column packs its own sections, with pages of its own only when it must. */
  side_columns(ctx){const S=ctx.S,win=h('pg-face pg-mat pg-on-face'),n=count(S),sz=AUTO.side_columns(n),cols=h('pg-cols'),mr=pageRows(S,62);add(win,top(ctx));
   const sideOf=s=>s.side==='left'||s.side==='right'?s.side:'centre',of=k=>S.sections.filter(s=>sideOf(s)===k),gen=S.generate||null;
-  const part=k=>{const list=of(k).map(s=>({group:s.group,side:s.side,controls:s.controls.filter(id=>id!==gen)})).filter(s=>s.controls.length);return list.length?blocks(Object.assign(Object.create(ctx),{S:Object.assign({},S,{sections:list})}),()=>sz,k==='centre'?CW_C(of('left').length,of('right').length):SIDE_C,mr,{display:1,xy:1,steps:1,macros:1,illus:1,meter:1}):[]};
+  const part=k=>{const list=of(k).map(s=>Object.assign({group:s.group,side:s.side,controls:s.controls.filter(id=>id!==gen)},s.voices?{voices:s.voices}:{})).filter(s=>s.controls.length);return list.length?blocks(Object.assign(Object.create(ctx),{S:Object.assign({},S,{sections:list})}),()=>sz,k==='centre'?CW_C(of('left').length,of('right').length):SIDE_C,mr,{display:1,xy:1,steps:1,macros:1,illus:1,meter:1}):[]};
   /* each side 22 columns (176 units: four step bars), the middle the rest, less the gaps */
   const SIDE_C=22,CW_C=(l,r)=>wc(S,104)-(l?SIDE_C+2:0)-(r?SIDE_C+2:0);
   ['left','centre','right'].forEach(k=>{const bl=part(k),col=h('pg-col');col.dataset.side=k;
@@ -686,7 +709,7 @@ P.render=function(root,spec,params){if(root._ro)root._ro.disconnect();
   const PM={},vals={},subs={},bases={},linked={},MEL={}/* Pangea patch: the listed meters drawn, by id */;(params||[]).forEach(d=>{const p=param(d);PM[p.id]=p});S.macros.forEach(m=>(m.targets||[]).forEach(t=>{linked[t]=1}));
   const gp=id=>PM[id]||(PM[id]=param(id)),fo=P.fonts[S.font]||P.fonts.grotesk_1,CW=(fo.group==='mono'?.6+parseFloat(fo.trk):{grotesk:.56,condensed:.46,serif:.54,display:.56}[fo.group]*(fo.case==='none'?1:1.22)+parseFloat(fo.trk))*fo.fs*13.5,
    /* Pangea patch: a character of a rotary's position names as written (not upper case, .02em apart), for rotaryNeed. */CWN=((fo.group==='mono'?.6:{grotesk:.56,condensed:.46,serif:.54,display:.56}[fo.group])+.02)*fo.fs*13.5;
-  const ctx={S,root,gp,n:id=>vals[id]!=null?vals[id]:toN(gp(id),gp(id).default),
+  const ctx={S,root,gp,/* Pangea patch: the voice lit on the voice selector, who follows it, and each voice's Solo (decision 215) */voice:{sel:0,subs:[],solo:[],mark:null},n:id=>vals[id]!=null?vals[id]:toN(gp(id),gp(id).default),
    set(id,n){vals[id]=n;(subs[id]||[]).forEach(f=>f(n));root.dispatchEvent(new CustomEvent('pangea:change',{detail:{id:id,value:toVal(gp(id),n)}}))},
    user(id,n){bases[id]=n;ctx.set(id,n)},sub(id,f){(subs[id]=subs[id]||[]).push(f)},
    ctl(id,size,force){const p=gp(id),a=(S.arrangement||{})[id]||{};let type=force||pick(p,S,a);size=(!force&&a.size)||size;const o={size,n:ctx.n(id),aria:p.aria/* Pangea patch */,cwn:CWN/* Pangea patch: the width of a position name's character, for rotary */};

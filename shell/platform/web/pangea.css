@@ -826,3 +826,10 @@ text.pg-cm-home{fill:var(--hl)}text.pg-cm-departure{fill:var(--ink-2);stroke:non
 .pg-voices .pg-voice-sel .pg-lbl{display:none}
 .pg-voices .pg-seg-i.is-hit:not(.is-on){box-shadow:inset 0 calc(-2*var(--u)) 0 var(--hl,var(--acc));color:var(--hl,var(--ink))}
 .pg-voices .pg-seg-i.is-on.is-hit{filter:brightness(1.2)}
+/* Pangea patch: the voice section (decision 215): every voice's group in one place, only the lit voice's shown; a voice whose Solo is on carries an S on its button. */
+.pg-voice-sec{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.pg-voice-sec>.pg-group{grid-area:1/1}
+.pg-voice-sec>.pg-group:not(.is-on){display:none}
+.pg-voices .pg-seg-i.is-solo{position:relative}
+.pg-voices .pg-seg-i.is-solo::after{content:"S";position:absolute;top:calc(2*var(--u));right:calc(4*var(--u));font-size:.85em;font-weight:700;line-height:1;color:var(--hl,var(--acc))}
+.pg-voices .pg-seg-i.is-on.is-solo::after{color:inherit}

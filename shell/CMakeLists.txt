@@ -60,6 +60,8 @@ if(PANGEA_HOST_ONLY)
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.html"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.js"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.css"
+        # The theme packs (decision 212): themes with drawing of their own, as data.
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/themes/*.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/fonts/*.woff2"
         # Each font family's licence (SIL OFL 1.1), carried by every copy of the fonts.
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/fonts/licences/*.txt")
@@ -142,10 +144,15 @@ endif()
 if(NOT EXISTS "${PANGEA_GENERATED_DIR}/credit.json")
     file(WRITE "${PANGEA_GENERATED_DIR}/credit.json" "{}\n")
 endif()
+# And themes.json: the theme packs the version's look names (decision 213), a list, which the web
+# panel's page checks and registers before it draws. build.sh writes it; an empty list is none.
+if(NOT EXISTS "${PANGEA_GENERATED_DIR}/themes.json")
+    file(WRITE "${PANGEA_GENERATED_DIR}/themes.json" "[]\n")
+endif()
 juce_add_binary_data(PangeaUiData
     NAMESPACE PangeaUiData
     HEADER_NAME PangeaUiData.h
-    SOURCES "${PANGEA_GENERATED_DIR}/ui.json" "${PANGEA_GENERATED_DIR}/credit.json")
+    SOURCES "${PANGEA_GENERATED_DIR}/ui.json" "${PANGEA_GENERATED_DIR}/credit.json" "${PANGEA_GENERATED_DIR}/themes.json")
 
 # The web view test: the page, the component library, its fonts and JUCE's own bridge script, all
 # compiled into the plugin and served to the web view from memory (PangeaWebEditor.h).
@@ -154,6 +161,8 @@ if(PANGEA_WEB_EDITOR)
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.html"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.js"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.css"
+        # The theme packs (decision 212): themes with drawing of their own, as data.
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/themes/*.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/fonts/*.woff2"
         # Each font family's licence (SIL OFL 1.1), carried by every copy of the fonts.
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/fonts/licences/*.txt")

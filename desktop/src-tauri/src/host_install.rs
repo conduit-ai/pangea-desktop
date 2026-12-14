@@ -546,7 +546,7 @@ mod tests {
             }
         }
         assert!(script.contains(&format!("{MANUFACTURER} >")) || script.contains(&format!("$spec {MANUFACTURER}")));
-        assert_eq!(host_version(Path::new(SHELL_DIR)).as_deref(), Some("0.3.0"));
+        assert_eq!(host_version(Path::new(SHELL_DIR)).as_deref(), Some("0.4.0"));
         assert_eq!(shell_abi(Path::new(SHELL_DIR)), Some(2));
     }
 

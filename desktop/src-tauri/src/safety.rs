@@ -599,6 +599,7 @@ pub fn check_project_dir(dir: &Path) -> anyhow::Result<Vec<Violation>> {
         out.extend(check_logic(&std::fs::read_to_string(logic)?));
     }
     out.extend(check_ui_file(&dir.join("ui.json"))?);
+    out.extend(crate::theme_pack::check_themes_file(&dir.join(crate::theme_pack::FILE_NAME))?);
     Ok(out)
 }
 

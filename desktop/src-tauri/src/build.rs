@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::api::{Api, CreateBuild, Owner, PatchBuild, VersionBundle};
-use crate::{auth, deep_link, prereqs, safety, settings, AppState};
+use crate::{auth, deep_link, prereqs, safety, settings, theme_pack, AppState};
 
 pub const LOG_EVENT: &str = "build-log";
 pub const STATE_EVENT: &str = "build-state";
@@ -591,6 +591,8 @@ pub(crate) fn check_in_memory(bundle: &VersionBundle) -> (Vec<safety::Violation>
     if let Some(text) = &ui_text {
         found.extend(safety::check_ui_json(text));
     }
+    // The theme packs the version brings (decision 213), each held to the pack's rules.
+    found.extend(theme_pack::check_themes(&bundle.themes));
     (found, ui_text)
 }
 
@@ -687,6 +689,17 @@ pub(crate) fn write_project(dir: &Path, b: &VersionBundle, ui: Option<&str>) -> 
         None => {
             if ui_path.exists() {
                 std::fs::remove_file(&ui_path)?;
+            }
+        }
+    }
+    // The version's theme packs, checked in memory before this (check_in_memory): one list in
+    // themes.json beside ui.json, or no file for a look the plugin's own library draws.
+    let themes_path = dir.join(theme_pack::FILE_NAME);
+    match theme_pack::themes_json_text(&b.themes) {
+        Some(text) => std::fs::write(&themes_path, text)?,
+        None => {
+            if themes_path.exists() {
+                std::fs::remove_file(&themes_path)?;
             }
         }
     }

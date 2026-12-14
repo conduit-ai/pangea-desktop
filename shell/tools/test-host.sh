@@ -13,7 +13,8 @@
 # and Meter Keys, an instrument with a meter in its voice and one in its effect section. Their expected.json, what
 # the site finds in the same code (held there by src/lib/faust/plugin-meters.test.ts), is copied in.
 # Song Gate (tools/fixtures/song-gate) is decision 123's song-synced example (until decision 124):
-# the song's play state and position.
+# the song's play state and position. Two Mixes (tools/fixtures/renamed-keys) is decision 223's: a
+# second top-level group, and the slots that follow the keys it renames.
 set -euo pipefail
 
 SHELL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -85,6 +86,59 @@ module "$SHELL_DIR/tools/fixtures/song-gate" test-song-gate 1
 # Many Controls (tools/fixtures/many-controls): 140 controls, more than the 128 slots before decision 175.
 # It is opened from its module folder, not the list, so the list's checks are as they were.
 module "$SHELL_DIR/tools/fixtures/many-controls" test-many-controls 1
+# Theme packs (decisions 212 and 213, tools/fixtures/theme-packs). Three versions of Tape Drift, opened
+# from their module folders, not the list. "Aurora" names a pack no plugin has compiled in and
+# brings it as themes.json, as the desktop app writes it: the plugin must draw it from the module.
+# "Hyperspace" brings no themes.json: the plugin must draw it from the pack compiled in beside its
+# page. The third brings a pack the rules refuse: the page must leave it out and draw the preset.
+themed() {   # themed <folder> <material> <a pack's file, "unsafe" or ""> <module id>
+    local dir="$HOST/projects/$1"
+    mkdir -p "$dir"
+    cp "$SHELL_DIR/examples/tape-drift/plugin.json" "$SHELL_DIR/examples/tape-drift/dsp.dsp" "$dir/"
+    python3 -I - "$SHELL_DIR/examples/tape-drift/ui.json" "$SHELL_DIR/tools/fixtures/theme-packs" "$dir" "$2" "$3" <<'THEMED'
+import json, sys
+ui_path, fixtures, dst, material, themes = sys.argv[1:6]
+ui = json.load(open(ui_path))
+look = json.load(open(fixtures + "/look.json"))
+look["material"] = material
+look["font"] = material
+ui["look"] = look
+json.dump(ui, open(dst + "/ui.json", "w"), indent=2)
+if themes == "unsafe":
+    pack = json.load(open(fixtures + "/aurora.json"))
+    pack["id"] = "unsafe"
+    pack["css"] = "body{display:none} .pg[data-material=unsafe]{--aurora-proof:taken}"
+    json.dump([pack], open(dst + "/themes.json", "w"))
+elif themes:
+    json.dump([json.load(open(themes))], open(dst + "/themes.json", "w"))
+THEMED
+    module "$dir" "$4" 1
+}
+themed theme-aurora aurora "$SHELL_DIR/tools/fixtures/theme-packs/aurora.json" test-theme-aurora
+themed theme-hyperspace hyperspace "" test-theme-hyperspace
+themed theme-unsafe unsafe unsafe test-theme-unsafe
+# Renamed keys (decision 223, tools/fixtures/renamed-keys): Two Mixes v1 has one top-level group,
+# Echo, with two controls named Mix; v2 adds an Out group beside it, so every layout key gains
+# "Echo/" and the second Mix's id, which comes from its path, changes. v2's ui.json records the
+# renamed keys as the site writes them.
+RK2="$HOST/projects/renamed-keys-v2"
+mkdir -p "$RK2"
+cp "$SHELL_DIR/tools/fixtures/renamed-keys/plugin.json" "$RK2/"
+python3 -I - "$SHELL_DIR/tools/fixtures/renamed-keys/dsp.dsp" "$RK2" <<'RENAMED'
+import json, sys
+src, dst = sys.argv[1:3]
+s = open(src).read()
+s = s.replace('safe = max(-1) : min(1);',
+              'trim = hslider("h:Out/[0] Trim [style:knob]", 1, 0, 1, 0.01) : si.smoo;\nsafe = max(-1) : min(1) : *(trim);')
+assert "Trim" in s
+open(dst + "/dsp.dsp", "w").write(s)
+ui = {"title": "Two Mixes", "palette": {"bg": "#EEE5D3", "panel": "#E3D8C2", "accent": "#C8843A", "text": "#2A2620"},
+      "knobStyle": "round", "style": "vintage",
+      "renamed": {"Time": "Echo/Time", "Wet/Mix": "Echo/Wet/Mix", "Dry/Mix": "Echo/Dry/Mix"}}
+json.dump(ui, open(dst + "/ui.json", "w"), indent=2)
+RENAMED
+module "$SHELL_DIR/tools/fixtures/renamed-keys" test-renamed-keys 1
+module "$RK2" test-renamed-keys 2
 cp "$SHELL_DIR/tools/fixtures/meters/expected.json" "$HOST/meters-expected.json"
 module "$SHELL_DIR/examples/glass-chorus" test-old-abi 1
 python3 -I - "$HOST/modules/test-old-abi/v1/manifest.json" <<'EOF'

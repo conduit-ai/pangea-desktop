@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "aurora",
+ "name": "Aurora",
+ "version": 1,
+ "material": {
+  "shift": [
+   0.04,
+   0.05
+  ]
+ },
+ "font": {
+  "group": "grotesk",
+  "title": "Space Grotesk",
+  "ui": "Space Grotesk",
+  "titleWeight": 700,
+  "labelWeight": 500,
+  "labelCase": "lowercase",
+  "labelTracking": ".05em",
+  "size": 1,
+  "titleCase": "none",
+  "titleTracking": "-.02em",
+  "files": [
+   "SpaceGrotesk[wght].woff2"
+  ]
+ },
+ "css": "/* Aurora: a test pack no plugin has compiled in (shell/tools/test-host.sh). Its rules are few and easy to find again. */\n.pg[data-material=aurora] .pg-win{border-radius:calc(33*var(--u));outline:calc(2*var(--u)) solid var(--accent)}\n.pg[data-material=aurora]{--aurora-proof:drawn-from-the-pack}"
+}

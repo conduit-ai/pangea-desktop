@@ -161,8 +161,9 @@ public:
                const juce::String& name, const void* uiData, size_t uiSize,
                const std::vector<LogicControl>& logic = {}, const notes::Display* displayState = nullptr,
                const Credit& builtBy = {}, const MeterTaps* meterTaps = nullptr, notes::Heard* heardNotes = nullptr,
-               const HostLevels* levels = nullptr, HostSpectrum* spectrum = nullptr)
-        : AudioProcessorEditor (p), state (s), pluginName (name), credit (builtBy), display (displayState), heard (heardNotes),
+               const HostLevels* levels = nullptr, HostSpectrum* spectrum = nullptr,
+               const juce::String& themePacks = {})
+        : AudioProcessorEditor (p), state (s), pluginName (name), credit (builtBy), themes (themePacks), display (displayState), heard (heardNotes),
           meters (meterTaps != nullptr && meterTaps->kind() != "midi" ? meterTaps : nullptr),
           hostLevels (meterTaps != nullptr && meterTaps->kind() != "midi" ? levels : nullptr),
           hostSpectrum (meterTaps != nullptr && meterTaps->kind() != "midi" ? spectrum : nullptr),
@@ -216,6 +217,7 @@ private:
     ParamSource state;
     juce::String pluginName;
     Credit credit;                             // who built it and Pangea's address, for the footer
+    juce::String themes;                       // the version's theme packs, themes.json as text (decision 213)
     const notes::Display* display = nullptr;   // a logic module's display slots, for the playheads
     std::array<int, notes::Display::numSlots> shown {};   // what the page was last sent
     bool showSent = false;
@@ -352,6 +354,12 @@ private:
         data->setProperty ("controls", list);
         data->setProperty ("values", juce::var (values.get()));
         data->setProperty ("ui", juce::JSON::parse (juce::String::fromUTF8 ((const char*) uiData, (int) uiSize)));
+        // The theme packs the version brought (themes.json, decision 213): a theme with drawing of
+        // its own, as data. The page checks each pack and registers it before it draws
+        // (web/host-start.js); anything but a list is no packs, and the page then draws with the
+        // packs compiled in beside it.
+        if (const auto packs = juce::JSON::parse (themes); packs.isArray())
+            data->setProperty ("themes", packs);
         // A MIDI tool's notes go to the page: the Felt look then draws its chord map and notes.
         if (heard != nullptr)
             data->setProperty ("notes", true);
@@ -499,6 +507,7 @@ private:
         if (file.endsWith (".js")) return "text/javascript";
         if (file.endsWith (".css")) return "text/css";
         if (file.endsWith (".woff2")) return "font/woff2";
+        if (file.endsWith (".json")) return "application/json";   // a theme pack (web/themes, decision 212)
         return "application/octet-stream";
     }
 

@@ -5,7 +5,7 @@
 #
 #   shell/check-project.sh <project dir>
 #
-# Exit 0 when dsp.dsp (and logic.cpp and ui.json, if present) obey the rules, 1 with a reason
+# Exit 0 when dsp.dsp (and logic.cpp, ui.json and themes.json, if present) obey the rules, 1 with a reason
 # otherwise. Plain bash plus awk, sed and grep from macOS, and python3 (from the Xcode Command
 # Line Tools, which the build needs anyway) for ui.json.
 #
@@ -258,6 +258,29 @@ if [ -e "$UI" ] || [ -L "$UI" ]; then
         exit 1
     fi
     CHECKED="$CHECKED, ui.json"
+fi
+
+# --- themes.json -------------------------------------------------------------------------------
+# The theme packs a version brings (decision 213): data the plugin hands to its page. The rules a
+# pack is held to are the page's own (platform/web/theme-pack.js), run there on every pack before
+# it is used, and the desktop app's before it writes the file. Here: a plain file of at most
+# 2 MB that holds a JSON list of at most two objects, each with a plain lower case id.
+THEMES="$PROJECT_DIR/themes.json"
+if [ -e "$THEMES" ] || [ -L "$THEMES" ]; then
+    { [ -f "$THEMES" ] && [ ! -L "$THEMES" ]; } || refuse "themes.json must be a plain file, not a link or a directory"
+    [ "$(wc -c < "$THEMES" | tr -d ' ')" -le 2097152 ] || refuse "themes.json is larger than 2 MB"
+    command -v python3 >/dev/null || refuse "themes.json cannot be checked: python3 is missing (it comes with the Xcode Command Line Tools)"
+    python3 -I -c '
+import json, re, sys
+try:
+    packs = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+ok = isinstance(packs, list) and len(packs) <= 2 and all(
+    isinstance(p, dict) and isinstance(p.get("id"), str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", p["id"]) for p in packs)
+sys.exit(0 if ok else 1)
+' "$THEMES" || refuse "themes.json must hold a JSON list of at most two theme packs, each with a plain id"
+    CHECKED="$CHECKED, themes.json"
 fi
 
 echo "check-project: ok ($CHECKED_PLUGIN$CHECKED)"

@@ -26,7 +26,7 @@ The desktop app has to be running for the list to change and for a version to be
 
 A DAW reads a plugin's parameters once, so the plugin offers a fixed bank of 256 (`p001` to `p256`; 128 until decision 175), and the site refuses a version with more controls than that (`src/lib/faust/slot-count.ts`). Each control of the loaded plugin takes a slot, and the slot takes the control's name, range and units; the plugin tells the host that the names changed (AU `kAudioUnitProperty_ParameterList`, VST3 `kParamTitlesChanged`).
 
-- A control keeps its slot from version to version, by its id (`envamount` for "Env Amount"; `logic:` and the key for a logic control), so automation follows it. A control of an instrument's effect section is a control like any other.
+- A control keeps its slot from version to version, by its id (`envamount` for "Env Amount"; `logic:` and the key for a logic control), so automation follows it. A control of an instrument's effect section is a control like any other. Two controls with the same label take their ids from their whole paths, which a second top-level group changes (decision 223): a version's `ui.json` records the layout keys that changed so (`renamed`), and on a swap within one project the plugin moves such a control's slot to its new id, either way, with the value a person set (`shell/platform/PangeaRenames.h`).
 - A new control takes a free slot. A removed control's slot stays reserved for that project, so old automation never drives a different control.
 - Each project keeps its own slots, saved with the session.
 - On a new version, a control the person has moved keeps its value; one still at its old default takes the new default, so an edit that changes a default is heard.
@@ -88,11 +88,9 @@ The web panel shows the plugin's own meters and step lights, as the builder does
 
 ## What the site knows of it (decision 87)
 
-The site's build view has one filled button. On a member's own plugin it reads **Add to Pangea plugin** until the Pangea plugin has had the plugin, and **Update in Pangea plugin** for every version after. On anyone else's it is Install AU / VST3, since the Pangea plugin opens a member's own plugins only.
+Nothing on the site sends a plugin to the DAW or installs one (decision 208). The member picks a plugin in the Pangea plugin's list, and the desktop app builds that version; Follow new versions takes newer ones by itself. A plugin of its own (AU and VST3) is installed from the desktop app's list. Until decision 208 the build view had a filled button for this, **Add to Pangea plugin** / **Update in Pangea plugin**, which sent the current version through `pangea://add`; it is gone, and the app still takes that link until its next release.
 
-- **What the site keeps:** for each of the member's own projects, the newest version the desktop app has reported a module of. The app reports each module it builds or finds ready, whoever asked for it (`POST /api/desktop/host-modules`, `{ modules: [{ projectId, version }] }`), and once a session, after it signs in, the newest module of each project already in `modules/`. The site keeps a version only for the member's own project and only when it exists, and never lowers it: a song that opens an older version does not take the record back.
-- **What the button does:** it sends the plugin's current version, the one the Pangea plugin plays, through `pangea://add?project=<id>&version=<n>`. The app takes the link like a request from the plugin: it builds that version's module, or finds it ready, reports it, and writes `library.json` at once, so a Pangea plugin with Follow new versions ticked swaps to it straight away and one without it has it ready for Refresh. The app's window says it is ready, or why not. The build view asks every two seconds, for two minutes, until the version is reported, then says it is ready and reads Update.
-- **When it is off:** with no version, while a control is tuned, and while another version than the current one is on the stage: the Pangea plugin plays the current version, so the title says to make the one on the stage current first (Versions, Restore).
+- **What the site keeps:** for each of the member's own projects, the newest version the desktop app has reported a module of. Since decision 208 no page reads it: it is the record of what each member's DAW has. The app reports each module it builds or finds ready, whoever asked for it (`POST /api/desktop/host-modules`, `{ modules: [{ projectId, version }] }`), and once a session, after it signs in, the newest module of each project already in `modules/`. The site keeps a version only for the member's own project and only when it exists, and never lowers it: a song that opens an older version does not take the record back.
 - **Not here:** the record is the member's, not a Mac's: a second Mac counts as having what the first has. Nothing is ever taken away from the record. The Pangea plugin itself did not change.
 
 ## The folder
@@ -145,6 +143,7 @@ Everything the plugin and the desktop app share is in `~/Library/Application Sup
 | `module.dylib` | The version, compiled. |
 | `manifest.json` | `{ "format": 1, "abi": 2, "projectId", "version", "name", "slug", "kind", "logic", "faust", "builtAt", "sha256" }`; `sha256` is the dylib's, and `abi` is the module's number (see "The module"). |
 | `plugin.json`, `ui.json` | As the project has them (`ui.json` is `{}` when there is none). |
+| `themes.json` | Only when the version's look names a theme with drawing of its own: the theme packs the desktop app fetched with the version, a JSON list (decision 213). The plugin hands them to its page, which checks each before it uses it. |
 
 A request for a module that already has a `manifest.json` is answered `ready` at once unless it says `rebuild`.
 

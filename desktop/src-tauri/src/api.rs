@@ -156,6 +156,9 @@ pub struct VersionBundle {
     pub faust: String,
     pub logic: Option<String>,
     pub ui: Value,
+    /// The theme packs the interface's look names (decision 213): none for a look the plugin's
+    /// own library draws. Checked before anything is written (`theme_pack.rs`).
+    pub themes: Vec<Value>,
     /// From plugin.json's `owner` (`{ "name", "email" }`), when the web side includes it.
     pub owner: Owner,
 }
@@ -533,7 +536,9 @@ fn version_from_value(v: &Value, project_id: &str, requested: u32) -> Result<Ver
     if owner.is_empty() {
         owner = Owner::from_value(v.get("owner"));
     }
-    Ok(VersionBundle { version_id, number, slug: safe_slug(&slug), plugin, faust, logic, ui, owner })
+    // A site from before theme packs sends none; anything but a list is no packs at all.
+    let themes = v.get("themes").and_then(Value::as_array).cloned().unwrap_or_default();
+    Ok(VersionBundle { version_id, number, slug: safe_slug(&slug), plugin, faust, logic, ui, themes, owner })
 }
 
 /// Keeps a slug safe to use as a directory name.

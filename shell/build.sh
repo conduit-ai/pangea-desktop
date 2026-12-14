@@ -236,6 +236,12 @@ fi
 if cmp -s "$GEN_DIR/ui.json.new" "$GEN_DIR/ui.json"; then rm -f "$GEN_DIR/ui.json.new"; else mv "$GEN_DIR/ui.json.new" "$GEN_DIR/ui.json"; fi
 say "ui: $UI_NOTE"
 
+# The theme packs the version's look names (decision 213) are data too: themes.json, a list, is
+# compiled in beside ui.json, and the web panel's page checks each pack before it uses it. A
+# project without one embeds an empty list, and the panel draws with the packs of this shell.
+if [ -f "$PROJECT_DIR/themes.json" ]; then cp "$PROJECT_DIR/themes.json" "$GEN_DIR/themes.json.new"; else printf '[]\n' > "$GEN_DIR/themes.json.new"; fi
+if cmp -s "$GEN_DIR/themes.json.new" "$GEN_DIR/themes.json"; then rm -f "$GEN_DIR/themes.json.new"; else mv "$GEN_DIR/themes.json.new" "$GEN_DIR/themes.json"; fi
+
 # The web panel's footer says who built the plugin and links to Pangea ("Built by <name> with
 # Pangea"). Both come from plugin.json: the owner's name and the site's address. Only those two go
 # into the plugin, as data like ui.json, so the owner's email address is never compiled in.

@@ -1,0 +1,10 @@
+{
+  "name": "Two Mixes",
+  "slug": "two-mixes",
+  "kind": "effect",
+  "bundleId": "com.pangea.two-mixes",
+  "manufacturerCode": "Pnga",
+  "pluginCode": "Tmix",
+  "version": "0.1.0",
+  "description": "Decision 223's fixture: one top-level group with two controls named Mix, then a second top-level group beside it."
+}

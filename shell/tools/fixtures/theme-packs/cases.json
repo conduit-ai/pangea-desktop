@@ -1,0 +1,294 @@
+{
+ "about": "Theme pack rules that must pass and must be refused, for the pack id aurora. One list for both checkers: shell/platform/web/theme-pack.js (src/lib/ui/theme-pack.test.ts) and the desktop app's theme_pack.rs.",
+ "id": "aurora",
+ "good": [
+  ".pg[data-material=aurora] .pg-knob{color:red}\n.pg[data-material=aurora]:not(.is-bypassed) .pg-cap::before,.pg[data-material=aurora] .pg-win>.pg-hdr{opacity:.5}",
+  "/* a note */ .pg[data-material=aurora]{--a:1}",
+  "@media (min-width:10px){.pg[data-material=aurora] .pg-knob{color:red}}",
+  "@supports (color:red){.pg[data-material=aurora]{--a:1}}",
+  "@keyframes pg-aurora-scale{0%{color:red}100%{color:blue}}",
+  ".pg[data-material=aurora] .pg-cap{background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpath id='p' d='M0 0'/%3E%3C/defs%3E%3Cuse href='%23p'/%3E%3Ccircle fill='url(%23g)'/%3E%3C/svg%3E\")}",
+  ".pg[data-material=aurora][data-size=wide] .pg-knob,.pg[data-material=aurora].is-bypassed>.pg-win{content:\"a,b;c\"}"
+ ],
+ "bad": [
+  [
+   "a rule for the whole page",
+   "body{display:none}"
+  ],
+  [
+   "a rule for every panel",
+   ".pg .pg-knob{color:red}"
+  ],
+  [
+   "a rule for another theme",
+   ".pg[data-material=pangea] .pg-knob{color:red}"
+  ],
+  [
+   "another theme behind a comma",
+   ".pg[data-material=aurora] .pg-knob,.pg[data-material=felt] .pg-knob{color:red}"
+  ],
+  [
+   "a name that only begins as the theme's",
+   ".pg[data-material=aurora]x .pg-knob{color:red}"
+  ],
+  [
+   "a step sideways out of the panel",
+   ".pg[data-material=aurora] ~ *{display:none}"
+  ],
+  [
+   "a step sideways with no space",
+   ".pg[data-material=aurora]+div{display:none}"
+  ],
+  [
+   "a step sideways after a state",
+   ".pg[data-material=aurora].is-bypassed ~ div{display:none}"
+  ],
+  [
+   "an import",
+   "@import \"https://example.com/x.css\";.pg[data-material=aurora]{--a:1}"
+  ],
+  [
+   "a font face",
+   "@font-face{font-family:x;src:local(x)}"
+  ],
+  [
+   "an at-rule the pack format does not know",
+   "@layer x{.pg[data-material=aurora]{--a:1}}"
+  ],
+  [
+   "another theme inside @media",
+   "@media screen{.pg[data-material=felt]{--a:1}}"
+  ],
+  [
+   "keyframes under another name",
+   "@keyframes spin{0%{color:red}}"
+  ],
+  [
+   "a picture from the network",
+   ".pg[data-material=aurora]{background:url(https://example.com/a.png)}"
+  ],
+  [
+   "a picture from the network, quoted",
+   ".pg[data-material=aurora]{background:url(\"//example.com/a.png\")}"
+  ],
+  [
+   "a picture that is not an SVG",
+   ".pg[data-material=aurora]{background:url(\"data:text/html,x\")}"
+  ],
+  [
+   "an image set",
+   ".pg[data-material=aurora]{background:image-set(\"a.png\" 1x)}"
+  ],
+  [
+   "a CSS escape",
+   ".pg[data-material=aurora]{background:\\75rl(x)}"
+  ],
+  [
+   "markup",
+   ".pg[data-material=aurora]{--a:1}</style><script>x</script>"
+  ],
+  [
+   "a comment that never ends",
+   ".pg[data-material=aurora]{--a:1} /* .pg[data-material=aurora]"
+  ],
+  [
+   "a rule that is never closed",
+   ".pg[data-material=aurora]{--a:1"
+  ],
+  [
+   "a rule inside a rule",
+   ".pg[data-material=aurora]{--a:1; body{display:none}}"
+  ],
+  [
+   "a script in a picture",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3Cscript%3Ex%3C/script%3E%3C/svg%3E\")}"
+  ],
+  [
+   "a picture in a picture",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3Cimage href='x.png'/%3E%3C/svg%3E\")}"
+  ],
+  [
+   "a link out of a picture",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3Cuse href='https://example.com/a.svg%23p'/%3E%3C/svg%3E\")}"
+  ],
+  [
+   "an address in a picture",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3Ccircle fill='url(http://example.com/a)'/%3E%3C/svg%3E\")}"
+  ],
+  [
+   "an event handler in a picture",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg onload='x()'%3E%3C/svg%3E\")}"
+  ],
+  [
+   "a keyframes with a rule inside a step",
+   "@keyframes pg-aurora-x{0%{color:red}} body{display:none}"
+  ],
+  [
+   "a keyframes that holds a rule",
+   "@keyframes pg-aurora-x{body{display:none}x{y{z:1}}}"
+  ],
+  [
+   "an at-rule split over lines",
+   "@media screen\n and (min-width:1px){.pg[data-material=aurora]{--a:1}}"
+  ],
+  [
+   "a picture with a broken percent sign that hides a script",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3CSCRIPT%3E%ZZ%3C/svg%3E\")}"
+  ],
+  [
+   "an upper case URL",
+   ".pg[data-material=aurora]{background:URL(https://example.com/a.png)}"
+  ],
+  [
+   "a picture pointing out with url()",
+   ".pg[data-material=aurora]{background:url(\"data:image/svg+xml,%3Csvg%3E%3Ccircle fill='url(a.svg%23g)'/%3E%3C/svg%3E\")}"
+  ],
+  [
+   "a stray closing brace",
+   ".pg[data-material=aurora]{--a:1}} body{display:none}"
+  ],
+  [
+   "a declaration outside a rule",
+   "color:red;.pg[data-material=aurora]{--a:1}"
+  ],
+  [
+   "no rules at all",
+   "   "
+  ]
+ ],
+ "badFields": [
+  [
+   "a field the format does not know",
+   {
+    "script": "x()"
+   }
+  ],
+  [
+   "an id that is not a plain name",
+   {
+    "id": "../x"
+   }
+  ],
+  [
+   "a name with markup",
+   {
+    "name": "<b>"
+   }
+  ],
+  [
+   "a version that is not a number",
+   {
+    "version": "1"
+   }
+  ],
+  [
+   "a shift out of range",
+   {
+    "material": {
+     "shift": [
+      0.02,
+      3
+     ]
+    }
+   }
+  ],
+  [
+   "a font family that closes the quote",
+   {
+    "font": {
+     "group": "display",
+     "title": "x';} body{display:none} .a{b:'",
+     "ui": "Hanken Grotesk",
+     "titleWeight": 300,
+     "labelWeight": 500,
+     "labelCase": "lowercase",
+     "labelTracking": ".04em",
+     "size": 1.02,
+     "titleCase": "none",
+     "titleTracking": "-.01em",
+     "files": [
+      "Unbounded[wght].woff2"
+     ]
+    }
+   }
+  ],
+  [
+   "a font file with a path",
+   {
+    "font": {
+     "group": "display",
+     "title": "Unbounded",
+     "ui": "Hanken Grotesk",
+     "titleWeight": 300,
+     "labelWeight": 500,
+     "labelCase": "lowercase",
+     "labelTracking": ".04em",
+     "size": 1.02,
+     "titleCase": "none",
+     "titleTracking": "-.01em",
+     "files": [
+      "../../x.woff2"
+     ]
+    }
+   }
+  ],
+  [
+   "a tracking that is not a length",
+   {
+    "font": {
+     "group": "display",
+     "title": "Unbounded",
+     "ui": "Hanken Grotesk",
+     "titleWeight": 300,
+     "labelWeight": 500,
+     "labelCase": "lowercase",
+     "labelTracking": "1em;color:red",
+     "size": 1.02,
+     "titleCase": "none",
+     "titleTracking": "-.01em",
+     "files": [
+      "Unbounded[wght].woff2"
+     ]
+    }
+   }
+  ],
+  [
+   "a face from the network",
+   {
+    "faces": [
+     {
+      "family": "X",
+      "weight": 300,
+      "file": "https://example.com/x.woff2"
+     }
+    ]
+   }
+  ],
+  [
+   "a face whose range closes the rule",
+   {
+    "faces": [
+     {
+      "family": "X",
+      "weight": 300,
+      "file": "x.woff2",
+      "range": "U+0-FF;} body{}"
+     }
+    ]
+   }
+  ],
+  [
+   "a face with a field of its own",
+   {
+    "faces": [
+     {
+      "family": "X",
+      "weight": 300,
+      "file": "x.woff2",
+      "src": "url(x)"
+     }
+    ]
+   }
+  ]
+ ]
+}

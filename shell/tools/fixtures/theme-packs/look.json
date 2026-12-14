@@ -1,0 +1,19 @@
+{
+ "layout": "flat_panel",
+ "variant": "dark",
+ "details": [],
+ "palette": {
+  "bg": "#06050B",
+  "panel": "#0C0A16",
+  "text": "#F4F1FF",
+  "accent": "#35E6FF",
+  "highlight": "#FF48D0"
+ },
+ "knob_style": "flat_ring",
+ "fader_style": "flat_line",
+ "switch_style": "toggle",
+ "selector_style": "dropdown",
+ "group_style": "rule",
+ "tab_style": "underline",
+ "header_bar": true
+}

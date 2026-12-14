@@ -48,6 +48,7 @@
 #include <faust/dsp/poly-dsp.h>
 
 #include "PangeaModel.h"
+#include "PangeaRenames.h"
 #include "PangeaSong.h"
 #include "PangeaNotes.h"
 #include "PangeaBypass.h"
@@ -408,6 +409,7 @@ struct Instance
     int version = 0;
     juce::File dir;
     juce::MemoryBlock uiJson;
+    juce::String themesJson;   // the module's theme packs (themes.json, decision 213); empty for none
     Credit credit;   // who built it and Pangea's address, for the web panel's footer
 
     std::unique_ptr<dsp> engine;
@@ -577,6 +579,10 @@ inline std::unique_ptr<Instance> makeInstance (const juce::File& dir, const Mani
     dir.getChildFile ("ui.json").loadFileAsData (inst->uiJson);
     if (inst->uiJson.getSize() == 0)
         inst->uiJson.append ("{}", 2);
+    // The theme packs the version brought, when it brought any: data for the web panel's page,
+    // which checks each before it uses it. A file past 2 MB is not a module's themes.json.
+    if (const auto themes = dir.getChildFile ("themes.json"); themes.existsAsFile() && themes.getSize() <= 2 * 1024 * 1024)
+        inst->themesJson = themes.loadFileAsString();
     // The web panel's footer names who built the plugin and links to Pangea: both are in the
     // module's plugin.json, which the desktop app wrote as the site sent it.
     {
@@ -1208,6 +1214,7 @@ private:
     /** Gives each control of `inst` its slot and sets the slot up; then the audio thread takes it. */
     void adopt (std::shared_ptr<Instance> inst, Mode mode)
     {
+        followRenames (*inst, mode);
         assignSlots (*inst, mode);
         std::vector<std::shared_ptr<Instance>> toFree;
         {
@@ -1242,6 +1249,57 @@ private:
             setStatus (inst->name + " is open, but Ableton takes no MIDI from an Audio Unit. Use Pangea Instrument from the VST3 list.");
         else
             setStatus (inst->name + " v" + juce::String (inst->version) + (mode == Mode::swap ? " is live." : " is open."));
+    }
+
+    /**
+     * A control whose layout key the version renamed (decision 223, PangeaRenames.h) keeps its slot
+     * on a swap within one project: where its parameter id changed with its path, the map's entry
+     * moves to the new id, read from the new version's ui.json "renamed", or the old version's read
+     * backwards. assignSlots then keeps the person's value across the move (followed).
+     */
+    void followRenames (const Instance& inst, Mode mode)
+    {
+        movedKeys.clear();
+        if (mode != Mode::swap || live == nullptr || live->projectId != inst.projectId)
+            return;
+        auto& map = slotMaps[inst.projectId];
+        std::vector<pangea::renames::Bound> before, after;
+        for (const auto& b : live->bindings)
+            before.push_back ({ b.key.toStdString(), b.control->key().toStdString() });
+        for (const auto& b : inst.bindings)
+            after.push_back ({ b.key.toStdString(), b.control->key().toStdString() });
+        std::map<std::string, int> held;
+        for (const auto& [key, slot] : map)
+            held.emplace (key.toStdString(), slot);
+        for (const auto& [from, to] : pangea::renames::movedSlotKeys (before, after, renamedIn (inst.uiJson), renamedIn (live->uiJson), held))
+        {
+            const juce::String f (juce::CharPointer_UTF8 (from.c_str())), t (juce::CharPointer_UTF8 (to.c_str()));
+            const auto it = map.find (f);
+            if (it == map.end())
+                continue;
+            map[t] = it->second;
+            map.erase (f);
+            movedKeys[f] = t;
+        }
+    }
+
+    /** A version's record of renamed keys, from its ui.json: earlier layout key to the key now. */
+    static std::map<std::string, std::string> renamedIn (const juce::MemoryBlock& uiJson)
+    {
+        std::map<std::string, std::string> out;
+        const auto parsed = juce::JSON::parse (uiJson.toString());
+        if (auto* renamed = parsed.getProperty ("renamed", {}).getDynamicObject())
+            for (const auto& entry : renamed->getProperties())
+                if (entry.value.isString())
+                    out.emplace (entry.name.toString().toStdString(), entry.value.toString().toStdString());
+        return out;
+    }
+
+    /** True when followRenames moved the slot key `from` to `to` on this swap. */
+    bool followed (const juce::String& from, const juce::String& to) const
+    {
+        const auto it = movedKeys.find (from);
+        return it != movedKeys.end() && it->second == to;
     }
 
     void assignSlots (Instance& inst, Mode mode)
@@ -1296,7 +1354,7 @@ private:
             float next01 = spec.range.convertTo0to1 (spec.range.snapToLegalValue (spec.defaultReal));
             if (mode == Mode::restore)
                 next01 = value01;   // the session's value, for this same version
-            else if (mode == Mode::swap && before.key == spec.key && before.kind != SlotParameter::Kind::unused)
+            else if (mode == Mode::swap && (before.key == spec.key || followed (before.key, spec.key)) && before.kind != SlotParameter::Kind::unused)
             {
                 // Moved by the person: keep where it is. Still at the old default: take the new default,
                 // so an edit that changes a default is heard.
@@ -2068,6 +2126,7 @@ private:
     const HostKind hostKind;
     std::array<SlotParameter*, kSlots> slots {};
     std::map<juce::String, std::map<juce::String, int>> slotMaps;   // per project: control key to slot
+    std::map<juce::String, juce::String> movedKeys;   // slot keys followRenames moved on this swap, from to to
 
     // The versions. `live` is what the message thread holds for the audio thread's `current`;
     // `old` holds the one fading out until the audio thread lets it go.
@@ -2681,7 +2740,8 @@ private:
                                                                       inst->uiJson.getData(), inst->uiJson.getSize(),
                                                                       inst->logic, &inst->display, inst->credit, &inst->meters,
                                                                       inst->isMidiTool() ? &inst->heard : nullptr,
-                                                                      &proc.getHostLevels(), &proc.getHostSpectrum());
+                                                                      &proc.getHostLevels(), &proc.getHostSpectrum(),
+                                                                      inst->themesJson);
                 webEditor->setResizable (false, false);
                 webEditor->addComponentListener (this);
                 panelW = webEditor->getWidth();

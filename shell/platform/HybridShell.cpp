@@ -390,7 +390,9 @@ public:
                                       nullptr,
                                      #endif
                                       &hostLevels,    // its own input and output levels (decision 146)
-                                      &hostSpectrum); // its output, for the spectrum behind a curve (decision 163)
+                                      &hostSpectrum,  // its output, for the spectrum behind a curve (decision 163)
+                                      // the theme packs the version brought (themes.json, decision 213)
+                                      juce::String::fromUTF8 (PangeaUiData::themes_json, (int) PangeaUiData::themes_jsonSize));
        #else
         return createEditorWithUi (PangeaUiData::ui_json, (size_t) PangeaUiData::ui_jsonSize);
        #endif

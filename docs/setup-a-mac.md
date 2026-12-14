@@ -68,7 +68,7 @@ Check: the Setup screen's last step says "Pangea is working in your DAW", which 
 
 ### 5. One project as a plugin of its own
 
-A project can also be installed as an AU and a VST3 with its own name. Use this for a plugin another member shared with you: the Pangea plugin does not open those yet. In the app, choose a project and press Install in Logic. On a plugin another member shared with you, Install AU / VST3 in the web builder does the same; on your own, the builder's button is Add to Pangea plugin (decision 87). The first build takes a few minutes and later ones about twenty seconds. The AU goes in `~/Library/Audio/Plug-Ins/Components` and is validated with Apple's `auval`; the VST3 goes in `~/Library/Audio/Plug-Ins/VST3`. It stays at the version you installed: for a newer one, install it again, then restart Logic or rescan.
+A project can also be installed as an AU and a VST3 with its own name. Use this for a plugin another member shared with you: the Pangea plugin does not open those yet. In the app, choose a project and press Install in Logic. This is done only in the app: the web builder has no install button (decision 208). The first build takes a few minutes and later ones about twenty seconds. The AU goes in `~/Library/Audio/Plug-Ins/Components` and is validated with Apple's `auval`; the VST3 goes in `~/Library/Audio/Plug-Ins/VST3`. It stays at the version you installed: for a newer one, install it again, then restart Logic or rescan.
 
 ## For developers
 
